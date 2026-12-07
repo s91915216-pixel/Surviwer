@@ -86,8 +86,6 @@ return new class extends Migration
             $table->string('station', 8);
             $table->timestamp('captured_at');
             $table->string('image_path')->nullable();
-            $table->string('media_type', 20)->nullable();
-            $table->string('video_path')->nullable();
             $table->string('image_sha256', 64)->nullable()->index();
             $table->text('raw_ocr_text')->nullable();
             $table->decimal('suggested_reading_m', 10, 3)->nullable();
