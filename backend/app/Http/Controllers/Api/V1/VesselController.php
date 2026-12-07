@@ -72,12 +72,19 @@ class VesselController extends Controller
     public function syncHydrostatics(Request $request, Vessel $vessel): JsonResponse
     {
         $data = $request->validate([
-            'points' => ['required', 'array', 'min:2'],
+            'points' => ['required', 'array', 'min:2', 'max:5000'],
             'points.*.draft_m' => ['required', 'numeric', 'between:0,35'],
+            'points.*.volume_m3' => ['nullable', 'numeric', 'min:0'],
             'points.*.displacement_mt' => ['required', 'numeric', 'min:0'],
             'points.*.tpc_mt_per_cm' => ['required', 'numeric', 'min:0'],
+            'points.*.lcb_m' => ['nullable', 'numeric'],
             'points.*.lcf_m' => ['required', 'numeric'],
             'points.*.mtc_mt_m' => ['required', 'numeric', 'min:0'],
+            'points.*.tkm_m' => ['nullable', 'numeric', 'min:0'],
+            'points.*.vcb_m' => ['nullable', 'numeric', 'min:0'],
+            'points.*.lkm_m' => ['nullable', 'numeric', 'min:0'],
+            'points.*.disp_mt' => ['nullable', 'numeric', 'min:0'],
+            'points.*.ext_m' => ['nullable', 'numeric'],
         ]);
 
         $drafts = array_map(static fn (array $point): float => (float) $point['draft_m'], $data['points']);
@@ -98,17 +105,30 @@ class VesselController extends Controller
 
         DB::transaction(function () use ($vessel, $data): void {
             $vessel->hydrostaticPoints()->delete();
-            foreach ($data['points'] as $point) {
-                HydrostaticPoint::create([
+            $timestamp = now();
+            $rows = array_map(static function (array $point) use ($vessel, $timestamp): array {
+                return [
                     'id' => (string) Str::uuid(),
                     'vessel_id' => $vessel->id,
                     'draft_m' => $point['draft_m'],
+                    'volume_m3' => $point['volume_m3'] ?? null,
                     'displacement_mt' => $point['displacement_mt'],
                     'tpc_mt_per_cm' => $point['tpc_mt_per_cm'],
+                    'lcb_m' => $point['lcb_m'] ?? null,
                     'lcf_m' => $point['lcf_m'],
                     'mtc_mt_m' => $point['mtc_mt_m'],
+                    'tkm_m' => $point['tkm_m'] ?? null,
+                    'vcb_m' => $point['vcb_m'] ?? null,
+                    'lkm_m' => $point['lkm_m'] ?? null,
+                    'disp_mt' => $point['disp_mt'] ?? null,
+                    'ext_m' => $point['ext_m'] ?? null,
                     'source_version' => 'admin-table-v1',
-                ]);
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ];
+            }, $data['points']);
+            foreach (array_chunk($rows, 50) as $chunk) {
+                HydrostaticPoint::query()->insert($chunk);
             }
         });
 

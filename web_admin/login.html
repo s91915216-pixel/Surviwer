@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,6 +8,7 @@
   <link rel="stylesheet" href="css/login.css">
   <script src="js/auth.js"></script>
 </head>
+
 <body>
   <main class="login-shell">
     <section class="login-card" aria-labelledby="login-title">
@@ -14,29 +16,139 @@
       <p class="eyebrow">VESSEL DRAFT SURVEY</p>
       <h1 id="login-title">Administrator sign in</h1>
       <p class="intro">Access completed surveys, draft evidence and review controls.</p>
-      <form id="loginForm" novalidate>
+      <form id="loginForm">
         <label for="identifier">Username or email</label>
         <input id="identifier" name="identifier" autocomplete="username" required>
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
-        <details>
+        <button class="form-label" id="forget-password" type="button">Forgot password?</button>
+        <details class="connection-settings">
           <summary>Server connection</summary>
           <label for="serverUrl">API base URL</label>
-          <input id="serverUrl" name="serverUrl" value="https://surviwer-production.up.railway.app" inputmode="url">
+          <input id="serverUrl" name="serverUrl" type="url" value="https://surviwer-production.up.railway.app" inputmode="url">
         </details>
         <p id="loginError" class="login-error" role="alert" hidden></p>
+        <p id="loginNotice" class="login-notice" role="status" hidden></p>
         <button id="loginButton" type="submit">Sign in</button>
       </form>
     </section>
   </main>
+  <dialog id="resetDialog" class="reset-dialog" aria-labelledby="reset-title">
+    <div class="reset-dialog-content">
+      <p class="eyebrow">ACCOUNT RECOVERY</p>
+      <h2 id="reset-title">Reset your password</h2>
+      <p class="reset-intro">We’ll send a verification code to the contact on your account.</p>
+      <form id="resetForm">
+        <label for="resetIdentifier">Email or mobile number</label>
+        <input id="resetIdentifier" name="resetIdentifier" autocomplete="username" required>
+        <div id="resetVerification" hidden>
+          <label for="resetCode">6-digit verification code</label>
+          <input id="resetCode" name="resetCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" disabled required>
+          <label for="newPassword">New password</label>
+          <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="8" disabled required>
+        </div>
+        <p id="resetMessage" class="reset-message" role="status" aria-live="polite" hidden></p>
+        <div class="reset-actions">
+          <button id="resetButton" class="primary-button" type="submit">Send reset code</button>
+          <button id="cancelReset" class="secondary-button" type="button">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
   <script>
     (function () {
       const form = document.getElementById('loginForm');
       const button = document.getElementById('loginButton');
       const error = document.getElementById('loginError');
+      const notice = document.getElementById('loginNotice');
+      const resetDialog = document.getElementById('resetDialog');
+      const resetForm = document.getElementById('resetForm');
+      const resetIdentifier = document.getElementById('resetIdentifier');
+      const resetVerification = document.getElementById('resetVerification');
+      const resetCode = document.getElementById('resetCode');
+      const newPassword = document.getElementById('newPassword');
+      const resetButton = document.getElementById('resetButton');
+      const resetMessage = document.getElementById('resetMessage');
+      let challengeId = null;
+      let resetCodeRequested = false;
+
+      function showResetMessage(message) {
+        resetMessage.textContent = message;
+        resetMessage.hidden = false;
+      }
+
+      document.getElementById('forget-password').addEventListener('click', function () {
+        resetForm.reset();
+        challengeId = null;
+        resetCodeRequested = false;
+        resetVerification.hidden = true;
+        resetCode.disabled = true;
+        newPassword.disabled = true;
+        resetButton.textContent = 'Send reset code';
+        resetMessage.hidden = true;
+        notice.hidden = true;
+        resetIdentifier.value = document.getElementById('identifier').value.trim();
+        resetDialog.showModal();
+        resetIdentifier.focus();
+      });
+
+      document.getElementById('cancelReset').addEventListener('click', function () {
+        resetDialog.close();
+      });
+
+      resetForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        resetMessage.hidden = true;
+        resetButton.disabled = true;
+        const baseUrl = document.getElementById('serverUrl').value.trim().replace(/\/+$/, '');
+        try {
+          if (!resetCodeRequested) {
+            const response = await fetch(baseUrl + '/api/v1/auth/request-otp', {
+              method: 'POST',
+              headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                identifier: resetIdentifier.value.trim(),
+                purpose: 'password_reset',
+              }),
+            });
+            const body = await response.json().catch(function () { return {}; });
+            if (!response.ok) throw new Error(body.message || 'The reset code could not be requested.');
+            challengeId = body.challenge_id || null;
+            resetCodeRequested = true;
+            resetVerification.hidden = false;
+            resetCode.disabled = false;
+            newPassword.disabled = false;
+            resetButton.textContent = 'Reset password';
+            showResetMessage('If an account exists, a verification code has been sent to its registered contact.');
+            resetCode.focus();
+          } else {
+            if (!challengeId) throw new Error('The reset could not be completed. If an account exists, request a new code and try again.');
+            const response = await fetch(baseUrl + '/api/v1/auth/reset-password', {
+              method: 'POST',
+              headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                challenge_id: challengeId,
+                code: resetCode.value.trim(),
+                new_password: newPassword.value,
+              }),
+            });
+            const body = await response.json().catch(function () { return {}; });
+            if (!response.ok) throw new Error(body.message || 'The password could not be reset.');
+            resetDialog.close();
+            notice.textContent = 'Your password has been reset. Sign in with your new password.';
+            notice.hidden = false;
+          }
+        } catch (err) {
+          showResetMessage(err.message || 'The password reset request failed.');
+        } finally {
+          resetButton.disabled = false;
+        }
+      });
+
       form.addEventListener('submit', async function (event) {
         event.preventDefault();
         error.hidden = true;
+        notice.hidden = true;
         button.disabled = true;
         button.textContent = 'Signing in…';
         try {
@@ -57,4 +169,5 @@
     }());
   </script>
 </body>
+
 </html>

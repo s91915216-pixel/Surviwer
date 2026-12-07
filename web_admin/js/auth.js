@@ -11,6 +11,42 @@
     return window.sessionStorage.getItem(tokenKey);
   }
 
+  function setConnectionStatus(message, state) {
+    document.querySelectorAll('[data-connection-status]').forEach(function (label) {
+      label.textContent = message;
+      label.setAttribute('role', 'status');
+      label.setAttribute('aria-live', 'polite');
+    });
+    const modalLabel = document.getElementById('syncConnectionLabel');
+    if (modalLabel) modalLabel.textContent = message;
+    document.querySelectorAll('.status-dot-pulse').forEach(function (dot) {
+      dot.classList.toggle('is-offline', state === 'offline');
+      dot.classList.toggle('is-checking', state === 'checking');
+    });
+    const modalStatus = document.querySelector('.sync-status');
+    if (modalStatus) modalStatus.classList.toggle('is-offline', state === 'offline');
+  }
+
+  function showNotice(id, message) {
+    let notice = document.getElementById(id);
+    if (!notice) {
+      const wrapper = document.querySelector('.main-wrapper');
+      if (!wrapper) return;
+      notice = document.createElement('p');
+      notice.id = id;
+      notice.className = 'admin-notice';
+      notice.setAttribute('role', 'alert');
+      wrapper.insertBefore(notice, wrapper.querySelector('.content-area'));
+    }
+    notice.textContent = message;
+    notice.hidden = !message;
+  }
+
+  function clearNotice(id) {
+    const notice = document.getElementById(id);
+    if (notice) notice.remove();
+  }
+
   async function request(path, options) {
     const headers = Object.assign(
       { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -19,6 +55,8 @@
     const accessToken = token();
     if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
     const response = await fetch(apiBase() + path, Object.assign({}, options, { headers }));
+    setConnectionStatus('Server reachable', 'online');
+    clearNotice('adminAuthNotice');
     let body = null;
     try { body = await response.json(); } catch (_) { /* response may be empty */ }
     if (!response.ok) {
@@ -28,6 +66,28 @@
       throw error;
     }
     return body;
+  }
+
+  async function requestAll(path) {
+    const records = [];
+    let page = 1;
+    let total = 0;
+    while (true) {
+      const parts = path.split('?');
+      const query = new URLSearchParams(parts[1] || '');
+      query.set('per_page', '100');
+      query.set('page', String(page));
+      const response = await request(parts[0] + '?' + query.toString());
+      if (!response || !Array.isArray(response.data)) {
+        throw new Error('The server returned an invalid paginated response.');
+      }
+      records.push.apply(records, response.data);
+      total = Number(response.total) || records.length;
+      const lastPage = Number(response.last_page);
+      if (!Number.isFinite(lastPage) || page >= lastPage) break;
+      page += 1;
+    }
+    return { data: records, total: total };
   }
 
   async function adminLogin(identifier, password, serverUrl) {
@@ -48,7 +108,9 @@
   }
 
   function logout() {
-    request('/api/v1/auth/logout', { method: 'POST' }).catch(function () {}).finally(function () {
+    request('/api/v1/auth/logout', { method: 'POST' }).catch(function (error) {
+      console.error('Server logout failed; clearing the local session anyway.', error);
+    }).finally(function () {
       window.sessionStorage.removeItem(tokenKey);
       window.sessionStorage.removeItem('vessel_draft_admin_user');
       window.location.href = 'login.html';
@@ -61,14 +123,24 @@
 
   async function requireAdmin() {
     if (onLoginPage()) return;
+    setConnectionStatus('Checking server connection…', 'checking');
     if (!token()) {
+      setConnectionStatus('Sign-in required', 'offline');
       window.location.replace('login.html');
       return;
     }
     try {
       const body = await request('/api/v1/auth/me');
-      if (!body.user || body.user.role !== 'admin') throw new Error('Administrator access is required.');
+      if (!body.user || body.user.role !== 'admin') {
+        window.sessionStorage.removeItem(tokenKey);
+        window.sessionStorage.removeItem('vessel_draft_admin_user');
+        setConnectionStatus('Administrator access required', 'offline');
+        window.location.replace('login.html');
+        return;
+      }
       window.sessionStorage.setItem('vessel_draft_admin_user', JSON.stringify(body.user));
+      setConnectionStatus('Server connected', 'online');
+      clearNotice('adminAuthNotice');
       const name = document.querySelector('.user-name-text');
       if (name) name.textContent = body.user.name || body.user.email || 'Administrator';
       let actions = document.querySelector('.header-actions');
@@ -90,13 +162,20 @@
         actions.appendChild(button);
       }
       window.dispatchEvent(new CustomEvent('vessel-admin-ready', { detail: body.user }));
-    } catch (_) {
-      window.sessionStorage.removeItem(tokenKey);
-      window.sessionStorage.removeItem('vessel_draft_admin_user');
-      window.location.replace('login.html');
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        window.sessionStorage.removeItem(tokenKey);
+        window.sessionStorage.removeItem('vessel_draft_admin_user');
+        setConnectionStatus('Session expired', 'offline');
+        window.location.replace('login.html');
+        return;
+      }
+      setConnectionStatus('Connection unavailable', 'offline');
+      showNotice('adminAuthNotice', 'The server could not verify your session. Check your connection and refresh this page to retry.');
+      console.error('Could not verify the administrator session.', error);
     }
   }
 
-  window.VesselSurveyAuth = { apiBase, adminLogin, logout, request, token };
+  window.VesselSurveyAuth = { apiBase, adminLogin, clearNotice, logout, request, requestAll, setConnectionStatus, showNotice, token };
   document.addEventListener('DOMContentLoaded', requireAdmin);
 }());

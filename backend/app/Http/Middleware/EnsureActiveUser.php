@@ -10,10 +10,15 @@ class EnsureActiveUser
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->user()?->is_active) {
+        $user = $request->user();
+        if (! $user?->is_active) {
             return response()->json([
                 'message' => 'Your account is inactive.',
             ], 403);
+        }
+
+        if (! $user->last_active_at || $user->last_active_at->lt(now()->subMinute())) {
+            $user->forceFill(['last_active_at' => now()])->saveQuietly();
         }
 
         return $next($request);

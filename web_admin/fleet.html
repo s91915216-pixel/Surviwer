@@ -108,7 +108,7 @@
       <div class="offline-sync-card">
         <div class="offline-status-row">
           <span class="status-dot-pulse"></span>
-          <span>Live server connected</span>
+          <span data-connection-status>Checking server connection…</span>
         </div>
       </div>
     </div>
@@ -136,7 +136,7 @@
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
-          <input type="text" id="shipSearch" placeholder="Search ship name or IMO..." oninput="filterShips()">
+          <input type="text" id="shipSearch" aria-label="Search vessels by name or IMO" placeholder="Search ship name or IMO..." oninput="filterShips()">
         </div>
 
         <div class="filter-pills-row">
@@ -167,77 +167,77 @@
   </div>
 
   <div class="modal-overlay" id="shipModal" onclick="closeModal(event)">
-    <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title" id="modalTitle">Add New Vessel</h3>
-        <button class="close-btn" onclick="closeModal()">&times;</button>
+        <button class="close-btn" type="button" aria-label="Close vessel form" onclick="closeModal()">&times;</button>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Ship Name *</label>
-        <input type="text" class="form-input" id="shipNameInput" placeholder="e.g. MV Ocean Star">
+        <label class="form-label" for="shipNameInput">Ship Name *</label>
+        <input type="text" class="form-input" id="shipNameInput" autocomplete="organization" required placeholder="e.g. MV Ocean Star">
       </div>
 
       <div class="form-group">
-        <label class="form-label">IMO Number (7 digits)</label>
-        <input type="text" class="form-input" id="imoInput" placeholder="e.g. 9823456">
+        <label class="form-label" for="imoInput">IMO Number (7 digits)</label>
+        <input type="text" class="form-input" id="imoInput" inputmode="numeric" pattern="[0-9]{7}" maxlength="7" placeholder="e.g. 9823456">
       </div>
 
       <div class="form-group">
-        <label class="form-label">Flag</label>
+        <label class="form-label" for="flagInput">Flag</label>
         <input type="text" class="form-input" id="flagInput" placeholder="e.g. Panama">
       </div>
 
       <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label class="form-label">LBP (m) *</label>
-          <input type="number" step="0.01" class="form-input" id="lbpInput" placeholder="222.0">
+          <label class="form-label" for="lbpInput">LBP (m) *</label>
+          <input type="number" step="0.01" min="0.01" class="form-input" id="lbpInput" required placeholder="222.0">
         </div>
         <div>
-          <label class="form-label">LBM (m) *</label>
-          <input type="number" step="0.01" class="form-input" id="lbmInput" placeholder="220.0">
+          <label class="form-label" for="lbmInput">LBM (m) *</label>
+          <input type="number" step="0.01" min="0.01" class="form-input" id="lbmInput" required placeholder="220.0">
         </div>
       </div>
 
       <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label class="form-label">Breadth (m)</label>
-          <input type="number" step="0.01" class="form-input" id="breadthInput" placeholder="32.2">
+          <label class="form-label" for="breadthInput">Breadth (m)</label>
+          <input type="number" step="0.01" min="0" class="form-input" id="breadthInput" placeholder="32.2">
         </div>
         <div>
-          <label class="form-label">Max Draft (m)</label>
-          <input type="number" step="0.01" class="form-input" id="depthInput" placeholder="20.5">
+          <label class="form-label" for="depthInput">Max Draft (m)</label>
+          <input type="number" step="0.01" min="0" class="form-input" id="depthInput" placeholder="20.5">
         </div>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Lightship (MT)</label>
-        <input type="number" step="0.1" class="form-input" id="dwtInput" placeholder="e.g. 7450">
+        <label class="form-label" for="dwtInput">Lightship (MT)</label>
+        <input type="number" step="0.1" min="0" class="form-input" id="dwtInput" placeholder="e.g. 7450">
       </div>
 
       <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label class="form-label">Distance from FP (m)</label>
-          <input type="number" step="0.001" class="form-input" id="forwardDistanceInput" placeholder="e.g. 3.5">
+          <label class="form-label" for="forwardDistanceInput">Distance from FP (m)</label>
+          <input type="number" step="0.001" min="0" class="form-input" id="forwardDistanceInput" placeholder="e.g. 3.5">
         </div>
         <div>
-          <label class="form-label">Distance from Midship / CL (m)</label>
+          <label class="form-label" for="midDistanceInput">Distance from Midship / CL (m)</label>
           <input type="number" step="0.001" class="form-input" id="midDistanceInput" placeholder="e.g. 0">
         </div>
       </div>
 
       <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label class="form-label">Distance from AP (m)</label>
-          <input type="number" step="0.001" class="form-input" id="aftDistanceInput" placeholder="e.g. 216.5">
+          <label class="form-label" for="aftDistanceInput">Distance from AP (m)</label>
+          <input type="number" step="0.001" min="0" class="form-input" id="aftDistanceInput" placeholder="e.g. 216.5">
         </div>
         <div>
-          <label class="form-label">Light Ship KG</label>
-          <input type="number" step="0.001" class="form-input" id="lightshipKgInput" placeholder="e.g. 8.2">
+          <label class="form-label" for="lightshipKgInput">Light Ship KG</label>
+          <input type="number" step="0.001" min="0" class="form-input" id="lightshipKgInput" placeholder="e.g. 8.2">
         </div>
       </div>
 
-      <button class="btn-primary button-full-width" id="saveShipBtn" onclick="saveShip()">
+      <button class="btn-primary button-full-width" id="saveShipBtn" type="button" onclick="saveShip()">
         Save Vessel
       </button>
     </div>
@@ -246,6 +246,7 @@
   <script>
     let vesselsCache = [];
     let editingVesselId = null;
+    let hasLoadedVessels = false;
 
     function escapeHtml(v) {
       return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -253,14 +254,25 @@
 
     async function loadVessels() {
       const auth = window.VesselSurveyAuth;
-      if (!auth || !auth.token()) return;
+      if (!auth || !auth.token()) return false;
       try {
-        const res = await auth.request('/api/v1/vessels?per_page=100');
+        const res = await auth.requestAll('/api/v1/vessels');
         vesselsCache = res.data || [];
         renderVessels(vesselsCache);
         updateVesselFilters(res.total || vesselsCache.length);
+        hasLoadedVessels = true;
+        auth.clearNotice('vesselDataNotice');
+        return true;
       } catch (err) {
-        console.error(err);
+        if (err instanceof TypeError) auth.setConnectionStatus('Connection unavailable', 'offline');
+        auth.showNotice(
+          'vesselDataNotice',
+          hasLoadedVessels
+            ? 'Vessel data could not be refreshed. The previously loaded data is still shown.'
+            : 'Vessel data could not be loaded. Check the server connection and refresh the page.',
+        );
+        console.error('Could not load vessels.', err);
+        return false;
       }
     }
 
@@ -287,11 +299,11 @@
           </td>
           <td>${escapeHtml(v.flag || '—')}</td>
           <td>${v.lbp_m ? Number(v.lbp_m).toFixed(1) : '—'}</td>
-          <td>${v.lightship_mt ? Number(v.lightship_mt).toLocaleString() : '—'}</td>
+          <td>${v.lightship_mt == null ? '—' : Number(v.lightship_mt).toLocaleString()}</td>
           <td><span class="badge ${configured ? 'badge-configured' : 'badge-pending'}">${configured ? 'Configured (' + v.hydrostatic_points_count + ' pts)' : 'Stability Pending'}</span></td>
           <td class="text-right" style="display:flex;gap:8px;justify-content:flex-end;">
-            <button class="btn-edit" onclick="editShip('${escapeHtml(v.id)}')">Edit</button>
-            <button class="btn-edit" style="color:#DC2626;border-color:#FECACA;" onclick="deleteShip('${escapeHtml(v.id)}', '${escapeHtml(v.name)}')">Delete</button>
+            <button class="btn-edit" type="button" data-vessel-action="edit" data-vessel-id="${escapeHtml(v.id)}">Edit</button>
+            <button class="btn-edit" type="button" data-vessel-action="delete" data-vessel-id="${escapeHtml(v.id)}" style="color:#DC2626;border-color:#FECACA;">Delete</button>
           </td>
         </tr>`;
       }).join('');
@@ -316,22 +328,22 @@
     }
 
     function editShip(id) {
-      const v = vesselsCache.find(x => x.id === id);
+      const v = vesselsCache.find(x => String(x.id) === String(id));
       if (!v) return;
       editingVesselId = id;
       document.getElementById('modalTitle').innerText = 'Edit Vessel: ' + v.name;
       document.getElementById('shipNameInput').value = v.name || '';
       document.getElementById('imoInput').value = v.imo_number || '';
       document.getElementById('flagInput').value = v.flag || '';
-      document.getElementById('lbpInput').value = v.lbp_m || '';
-      document.getElementById('lbmInput').value = v.lbm_m || '';
-      document.getElementById('breadthInput').value = v.breadth_m || '';
-      document.getElementById('depthInput').value = v.max_draft_m || '';
-      document.getElementById('dwtInput').value = v.lightship_mt || '';
-      document.getElementById('forwardDistanceInput').value = v.forward_mark_distance_m || '';
-      document.getElementById('midDistanceInput').value = v.mid_mark_distance_m || '';
-      document.getElementById('aftDistanceInput').value = v.aft_mark_distance_m || '';
-      document.getElementById('lightshipKgInput').value = v.lightship_kg || '';
+      document.getElementById('lbpInput').value = v.lbp_m ?? '';
+      document.getElementById('lbmInput').value = v.lbm_m ?? '';
+      document.getElementById('breadthInput').value = v.breadth_m ?? '';
+      document.getElementById('depthInput').value = v.max_draft_m ?? '';
+      document.getElementById('dwtInput').value = v.lightship_mt ?? '';
+      document.getElementById('forwardDistanceInput').value = v.forward_mark_distance_m ?? '';
+      document.getElementById('midDistanceInput').value = v.mid_mark_distance_m ?? '';
+      document.getElementById('aftDistanceInput').value = v.aft_mark_distance_m ?? '';
+      document.getElementById('lightshipKgInput').value = v.lightship_kg ?? '';
       document.getElementById('shipModal').classList.add('active');
     }
 
@@ -352,6 +364,12 @@
       const midDistance = document.getElementById('midDistanceInput').value.trim();
       const aftDistance = document.getElementById('aftDistanceInput').value.trim();
       const lightshipKg = document.getElementById('lightshipKgInput').value.trim();
+
+      const invalidInput = Array.from(document.querySelectorAll('#shipModal input')).find(input => !input.checkValidity());
+      if (invalidInput) {
+        invalidInput.reportValidity();
+        return;
+      }
 
       if (!name || !lbp || !lbm) {
         alert('Ship Name, LBP, and LBM are required.');
@@ -425,8 +443,23 @@
       });
     }
 
+    document.getElementById('vesselsBody').addEventListener('click', function (event) {
+      const button = event.target.closest('button[data-vessel-action]');
+      if (!button) return;
+      const vessel = vesselsCache.find(function (item) { return String(item.id) === button.dataset.vesselId; });
+      if (!vessel) return;
+      if (button.dataset.vesselAction === 'edit') editShip(vessel.id);
+      if (button.dataset.vesselAction === 'delete') deleteShip(vessel.id, vessel.name || '');
+    });
+
     window.addEventListener('vessel-admin-ready', loadVessels);
-    window.addEventListener('vessel-admin-refresh', loadVessels);
+    window.addEventListener('vessel-admin-refresh', function (event) {
+      if (event.detail && typeof event.detail.waitUntil === 'function') {
+        event.detail.waitUntil(loadVessels());
+      } else {
+        loadVessels();
+      }
+    });
   </script>
 </body>
 

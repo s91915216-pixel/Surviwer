@@ -74,7 +74,7 @@
     <div class="sidebar-footer">
       <div class="offline-sync-card">
         <span class="status-dot-pulse"></span>
-        <span>Live server connected</span>
+        <span data-connection-status>Checking server connection…</span>
       </div>
     </div>
   </aside>
@@ -95,13 +95,14 @@
       <div class="toolbar-row">
         <div class="search-input-box">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="surveyorSearch" placeholder="Search surveyor name or ID..." oninput="filterSurveyors()">
+          <input type="text" id="surveyorSearch" aria-label="Search users by name or ID" placeholder="Search surveyor name or ID..." oninput="filterSurveyors()">
         </div>
 
         <div class="filter-pills-row">
           <button class="filter-pill active" id="allMembersFilter" onclick="setFilter('all', this)">All (0)</button>
           <button class="filter-pill" id="activeMembersFilter" onclick="setFilter('active', this)">Active (0)</button>
           <button class="filter-pill" id="inactiveMembersFilter" onclick="setFilter('inactive', this)">Inactive (0)</button>
+          <button class="filter-pill" id="recentMembersFilter" onclick="setFilter('recent', this)">Seen in 15m (0)</button>
         </div>
       </div>
 
@@ -125,40 +126,40 @@
   </div>
 
   <div class="modal-overlay" id="surveyorModal" onclick="closeModal(event)">
-    <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title" id="modalTitle">Add New Surveyor</h3>
-        <button class="close-btn" onclick="closeModal()">&times;</button>
+        <button class="close-btn" type="button" aria-label="Close user form" onclick="closeModal()">&times;</button>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Full Name &amp; Title *</label>
-        <input type="text" class="form-input" id="nameInput" placeholder="e.g. Capt. Rajesh Sharma">
+        <label class="form-label" for="nameInput">Full Name &amp; Title *</label>
+        <input type="text" class="form-input" id="nameInput" autocomplete="name" required placeholder="e.g. Capt. Rajesh Sharma">
       </div>
 
       <div class="form-group">
-        <label class="form-label">Username</label>
-        <input type="text" class="form-input" id="usernameInput" placeholder="e.g. rsharma">
+        <label class="form-label" for="usernameInput">Username</label>
+        <input type="text" class="form-input" id="usernameInput" autocomplete="username" placeholder="e.g. rsharma">
       </div>
 
       <div class="form-group">
-        <label class="form-label">Email *</label>
-        <input type="email" class="form-input" id="contactInput" placeholder="e.g. r.sharma@maritime-survey.com">
+        <label class="form-label" for="contactInput">Email *</label>
+        <input type="email" class="form-input" id="contactInput" autocomplete="email" required placeholder="e.g. r.sharma@maritime-survey.com">
       </div>
 
       <div class="form-group">
-        <label class="form-label">Base Port</label>
+        <label class="form-label" for="basePortInput">Base Port</label>
         <input type="text" class="form-input" id="basePortInput" placeholder="e.g. Mumbai">
       </div>
 
       <div class="form-group">
-        <label class="form-label" id="passwordLabel">Password *</label>
-        <input type="password" class="form-input" id="passwordInput" placeholder="Minimum 6 characters">
+        <label class="form-label" id="passwordLabel" for="passwordInput">Password *</label>
+        <input type="password" class="form-input" id="passwordInput" autocomplete="new-password" placeholder="Minimum 6 characters">
       </div>
 
       <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label class="form-label">Role *</label>
+          <label class="form-label" for="roleInput">Role *</label>
           <select class="form-input" id="roleInput">
             <option value="surveyor">Surveyor</option>
             <option value="user">User</option>
@@ -166,7 +167,7 @@
           </select>
         </div>
         <div>
-          <label class="form-label">Status *</label>
+          <label class="form-label" for="activeInput">Status *</label>
           <select class="form-input" id="activeInput">
             <option value="true">Active</option>
             <option value="false">Inactive</option>
@@ -175,13 +176,13 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">Assigned Vessel</label>
+        <label class="form-label" for="vesselInput">Assigned Vessel</label>
         <select class="form-input" id="vesselInput">
           <option value="">Unassigned</option>
         </select>
       </div>
 
-      <button class="btn-primary button-full-width" id="saveSurveyorBtn" onclick="saveSurveyor()">
+      <button class="btn-primary button-full-width" id="saveSurveyorBtn" type="button" onclick="saveSurveyor()">
         Save User Account
       </button>
     </div>
@@ -191,9 +192,26 @@
     let usersCache = [];
     let vesselsCache = [];
     let editingUserId = null;
+    let hasLoadedUsers = false;
+    let memberFilter = 'all';
 
     function escapeHtml(v) {
       return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    function activityLabel(value) {
+      if (!value) return 'No app activity recorded';
+      const lastActive = new Date(value);
+      if (!Number.isFinite(lastActive.getTime())) return 'Activity unavailable';
+      const elapsed = Date.now() - lastActive.getTime();
+      if (elapsed >= 0 && elapsed < 15 * 60 * 1000) return 'Seen within 15 minutes';
+      return 'Last seen ' + lastActive.toLocaleString();
+    }
+
+    function recentlyActive(value) {
+      if (!value) return false;
+      const elapsed = Date.now() - new Date(value).getTime();
+      return Number.isFinite(elapsed) && elapsed >= 0 && elapsed < 15 * 60 * 1000;
     }
 
     async function loadUsers() {
@@ -204,8 +222,19 @@
         usersCache = res.users || [];
         renderUsers(usersCache);
         updateMemberFilters();
+        hasLoadedUsers = true;
+        auth.clearNotice('userDataNotice');
+        return true;
       } catch (err) {
-        console.error(err);
+        if (err instanceof TypeError) auth.setConnectionStatus('Connection unavailable', 'offline');
+        auth.showNotice(
+          'userDataNotice',
+          hasLoadedUsers
+            ? 'User data could not be refreshed. The previously loaded data is still shown.'
+            : 'User data could not be loaded. Check the server connection and refresh the page.',
+        );
+        console.error('Could not load user accounts.', err);
+        return false;
       }
     }
 
@@ -217,20 +246,23 @@
       }
       body.innerHTML = list.map(u => {
         const active = u.is_active !== false;
-        return `<tr data-status="${active ? 'active' : 'inactive'}">
+        return `<tr data-status="${active ? 'active' : 'inactive'}" data-activity="${recentlyActive(u.last_active_at) ? 'recent' : 'stale'}">
           <td>
             <span class="surveyor-name">${escapeHtml(u.name)}</span>
             <span class="surveyor-id">${escapeHtml(u.username || ('USR-' + u.id))}</span>
+            <span class="surveyor-id">Registered ${escapeHtml(u.created_at ? new Date(u.created_at).toLocaleDateString() : 'date unavailable')}</span>
+            <span class="surveyor-id surveyor-last-active">${escapeHtml(activityLabel(u.last_active_at))}</span>
           </td>
           <td>${escapeHtml(u.base_port || '—')}</td>
           <td>${escapeHtml((u.default_vessel && u.default_vessel.name) || 'Unassigned')}</td>
           <td><span class="badge ${active ? 'badge-active' : 'badge-inactive'}">${active ? 'Active' : 'Inactive'}</span></td>
           <td class="text-right" style="display:flex;gap:8px;justify-content:flex-end;">
-            <button class="btn-action" onclick="editSurveyor(${u.id})">Edit</button>
-            <button class="btn-action" style="color:#DC2626;border-color:#FECACA;" onclick="deleteSurveyor(${u.id}, '${escapeHtml(u.name)}')">Delete</button>
+            <button class="btn-action" type="button" data-user-action="edit" data-user-id="${escapeHtml(u.id)}">Edit</button>
+            <button class="btn-action" type="button" data-user-action="delete" data-user-id="${escapeHtml(u.id)}" style="color:#DC2626;border-color:#FECACA;">Delete</button>
           </td>
         </tr>`;
       }).join('');
+      applyMemberFilters();
     }
 
     function openAddSurveyor() {
@@ -250,7 +282,7 @@
     }
 
     function editSurveyor(id) {
-      const u = usersCache.find(x => x.id === id);
+      const u = usersCache.find(x => String(x.id) === String(id));
       if (!u) return;
       editingUserId = id;
       document.getElementById('modalTitle').innerText = 'Edit User: ' + u.name;
@@ -325,43 +357,87 @@
     }
 
     function filterSurveyors() {
-      const q = document.getElementById('surveyorSearch').value.toLowerCase();
-      const rows = document.querySelectorAll('#surveyorsBody tr');
-      rows.forEach(r => {
-        r.style.display = r.innerText.toLowerCase().includes(q) ? '' : 'none';
-      });
+      applyMemberFilters();
     }
 
     function setFilter(filter, btn) {
+      memberFilter = filter;
       document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
       btn.classList.add('active');
+      applyMemberFilters();
+    }
+
+    function applyMemberFilters() {
+      const query = document.getElementById('surveyorSearch').value.toLowerCase();
       const rows = document.querySelectorAll('#surveyorsBody tr');
       rows.forEach(row => {
-        row.style.display = (filter === 'all' || row.getAttribute('data-status') === filter) ? '' : 'none';
+        const statusMatches = memberFilter === 'all'
+          || (memberFilter === 'recent'
+            ? row.getAttribute('data-activity') === 'recent'
+            : row.getAttribute('data-status') === memberFilter);
+        row.style.display = statusMatches && row.innerText.toLowerCase().includes(query) ? '' : 'none';
       });
     }
 
     function updateMemberFilters() {
       const active = usersCache.filter(u => u.is_active !== false).length;
+      const recent = usersCache.filter(u => recentlyActive(u.last_active_at)).length;
       document.getElementById('allMembersFilter').textContent = 'All (' + usersCache.length + ')';
       document.getElementById('activeMembersFilter').textContent = 'Active (' + active + ')';
       document.getElementById('inactiveMembersFilter').textContent = 'Inactive (' + (usersCache.length - active) + ')';
+      document.getElementById('recentMembersFilter').textContent = 'Seen in 15m (' + recent + ')';
     }
 
     async function loadVesselsForUsers() {
       try {
-        const res = await window.VesselSurveyAuth.request('/api/v1/vessels?per_page=100');
+        const res = await window.VesselSurveyAuth.requestAll('/api/v1/vessels');
         vesselsCache = res.data || [];
-      } catch (_) {}
+        window.VesselSurveyAuth.clearNotice('userVesselNotice');
+        return true;
+      } catch (error) {
+        if (error instanceof TypeError) window.VesselSurveyAuth.setConnectionStatus('Connection unavailable', 'offline');
+        window.VesselSurveyAuth.showNotice('userVesselNotice', 'Vessel options could not be loaded. You can still save accounts without assigning a vessel.');
+        console.error('Could not load vessels for user assignments.', error);
+        return false;
+      }
     }
 
     function populateVesselOptions() {
       const select = document.getElementById('vesselInput');
-      select.innerHTML = '<option value="">Unassigned</option>' + vesselsCache.map(v => '<option value="' + escapeHtml(v.id) + '">' + escapeHtml(v.name) + '</option>').join('');
+      select.replaceChildren();
+      const unassigned = document.createElement('option');
+      unassigned.value = '';
+      unassigned.textContent = 'Unassigned';
+      select.appendChild(unassigned);
+      vesselsCache.forEach(function (vessel) {
+        const option = document.createElement('option');
+        option.value = String(vessel.id);
+        option.textContent = vessel.name || 'Unnamed vessel';
+        select.appendChild(option);
+      });
     }
 
-    window.addEventListener('vessel-admin-ready', function () { loadVesselsForUsers(); loadUsers(); });
-    window.addEventListener('vessel-admin-refresh', function () { loadVesselsForUsers(); loadUsers(); });
+    document.getElementById('surveyorsBody').addEventListener('click', function (event) {
+      const button = event.target.closest('button[data-user-action]');
+      if (!button) return;
+      const user = usersCache.find(function (item) { return String(item.id) === button.dataset.userId; });
+      if (!user) return;
+      if (button.dataset.userAction === 'edit') editSurveyor(user.id);
+      if (button.dataset.userAction === 'delete') deleteSurveyor(user.id, user.name || '');
+    });
+
+    window.addEventListener('vessel-admin-ready', function () {
+      loadVesselsForUsers();
+      loadUsers();
+    });
+    window.addEventListener('vessel-admin-refresh', function (event) {
+      const refresh = Promise.all([loadVesselsForUsers(), loadUsers()]).then(function (results) {
+        return results.every(Boolean);
+      });
+      if (event.detail && typeof event.detail.waitUntil === 'function') {
+        event.detail.waitUntil(refresh);
+      }
+    });
   </script>
 </body>
 </html>

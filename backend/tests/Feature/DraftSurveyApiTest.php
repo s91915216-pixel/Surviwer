@@ -346,6 +346,71 @@ class DraftSurveyApiTest extends TestCase
         $this->withToken($token)->deleteJson("/api/v1/admin/users/{$userId}")->assertOk();
     }
 
+    public function test_admin_hydrostatic_upload_preserves_extended_table_columns(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $vessel = $this->createVesselWithTable();
+        $token = $admin->createToken('admin-web', ['admin'])->plainTextToken;
+
+        $this->withToken($token)->postJson("/api/v1/vessels/{$vessel->id}/hydrostatics", [
+            'points' => [
+                [
+                    'draft_m' => 1.5,
+                    'volume_m3' => 5231.67,
+                    'displacement_mt' => 5362.47,
+                    'tpc_mt_per_cm' => 38.08,
+                    'lcb_m' => -3.68,
+                    'lcf_m' => -3.53,
+                    'mtc_mt_m' => 417.15,
+                    'tkm_m' => 30.55,
+                    'vcb_m' => 0.76,
+                    'lkm_m' => 1544.8,
+                    'disp_mt' => 5276.22,
+                    'ext_m' => 1.5,
+                ],
+                [
+                    'draft_m' => 1.51,
+                    'volume_m3' => 5268.82,
+                    'displacement_mt' => 5400.54,
+                    'tpc_mt_per_cm' => 38.09,
+                    'lcb_m' => -3.68,
+                    'lcf_m' => -3.53,
+                    'mtc_mt_m' => 417.45,
+                    'tkm_m' => 30.37,
+                    'vcb_m' => 0.76,
+                    'lkm_m' => 1535.51,
+                    'disp_mt' => 5314.18,
+                    'ext_m' => 1.51,
+                ],
+            ],
+        ])->assertOk();
+
+        $point = HydrostaticPoint::query()
+            ->where('vessel_id', $vessel->id)
+            ->where('draft_m', 1.5)
+            ->firstOrFail();
+        $this->assertSame(5231.67, (float) $point->volume_m3);
+        $this->assertSame(-3.68, (float) $point->lcb_m);
+        $this->assertSame(5276.22, (float) $point->disp_mt);
+        $this->assertSame(1.5, (float) $point->ext_m);
+    }
+
+    public function test_authenticated_api_activity_is_recorded_for_admin_user_listing(): void
+    {
+        $member = User::factory()->create(['role' => 'user']);
+        $memberToken = $member->createToken('mobile')->plainTextToken;
+
+        $this->withToken($memberToken)->getJson('/api/v1/auth/me')->assertOk();
+        $this->assertNotNull($member->fresh()->last_active_at);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $adminToken = $admin->createToken('admin-web', ['admin'])->plainTextToken;
+        $response = $this->withToken($adminToken)->getJson('/api/v1/admin/users')->assertOk();
+        $memberRow = collect($response->json('users'))->firstWhere('id', $member->id);
+
+        $this->assertNotNull($memberRow['last_active_at']);
+    }
+
     public function test_user_can_update_profile_and_password_without_leaking_password(): void
     {
         $vessel = $this->createVesselWithTable();

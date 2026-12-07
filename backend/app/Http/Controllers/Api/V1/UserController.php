@@ -24,7 +24,7 @@ class UserController extends Controller
             })
             ->when($request->filled('role'), fn ($q) => $q->where('role', $request->string('role')))
             ->orderByDesc('id')
-            ->get(['id', 'name', 'username', 'email', 'base_port', 'default_vessel_id', 'role', 'is_active', 'created_at', 'updated_at']);
+            ->get(['id', 'name', 'username', 'email', 'base_port', 'default_vessel_id', 'role', 'is_active', 'created_at', 'last_active_at', 'updated_at']);
 
         return response()->json(['users' => $users]);
     }

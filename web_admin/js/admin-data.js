@@ -33,13 +33,13 @@
 
   function isFlagged(record) {
     const diff = discrepancy(record);
-    return diff ? Math.abs(diff.pct) > 0.5 : record.status === 'rejected';
+    return record.status === 'rejected' || Boolean(diff && Math.abs(diff.pct) > 0.5);
   }
 
   function renderDashboard(summary, records) {
     const cards = document.querySelectorAll('.kpi-number');
     if (cards[0]) cards[0].textContent = number(summary.vessels, 0);
-    if (cards[1]) cards[1].textContent = number(summary.active_surveyors, 0);
+    if (cards[1]) cards[1].textContent = number(summary.active_members ?? summary.active_surveyors, 0);
     if (cards[2]) cards[2].textContent = number(summary.surveys_this_month, 0);
     if (cards[3]) cards[3].textContent = number(summary.needs_review, 0);
 
@@ -84,11 +84,31 @@
     list.innerHTML = '';
     if (!records.length) {
       list.innerHTML = '<div class="empty-state">No synced surveys are available.</div>';
+      selectedRecord = null;
+      updateApproveButton(null);
+      document.getElementById('inspVessel').textContent = 'No surveys available';
+      document.getElementById('inspSub').textContent = 'No survey records are available to inspect.';
+      document.getElementById('signedText').textContent = 'No survey selected';
+      ['markFP', 'markFS', 'markMP', 'markMS', 'markAP', 'markAS', 'markFPStatus', 'markFSStatus', 'markMPStatus', 'markMSStatus', 'markAPStatus', 'markASStatus', 'hydroMean', 'hydroTrim', 'hydroDisp', 'hydroDwt', 'finBL', 'finDraft', 'finShore', 'finDisc'].forEach(function (id) {
+        const element = document.getElementById(id);
+        if (element) element.textContent = '—';
+      });
+      document.getElementById('finDiscTile').className = 'hydro-tile';
+      document.getElementById('finDiscBadge').textContent = '—';
+      document.getElementById('evidenceGallery').innerHTML = '<div class="empty-state">No captured draft evidence is available.</div>';
       return;
     }
+    const requestedSurveyId = new URLSearchParams(window.location.search).get('survey');
+    const requestedIndex = requestedSurveyId
+      ? records.findIndex(function (record) { return String(record.id) === requestedSurveyId; })
+      : -1;
+    const currentIndex = selectedRecord
+      ? records.findIndex(function (record) { return String(record.id) === String(selectedRecord.id); })
+      : -1;
+    const selectedIndex = requestedIndex >= 0 ? requestedIndex : (currentIndex >= 0 ? currentIndex : 0);
     records.forEach(function (record, index) {
       const item = document.createElement('div');
-      item.className = 'survey-item' + (index === 0 ? ' active' : '');
+      item.className = 'survey-item' + (index === selectedIndex ? ' active' : '');
       const flagged = isFlagged(record);
       item.dataset.status = flagged ? 'flagged' : 'verified';
       item.innerHTML = '<div class="item-top"><span class="item-id">' + escapeHtml(record.id) + '</span><span class="badge ' + (flagged ? 'badge-danger' : 'badge-verified') + '">' + escapeHtml(record.status || 'Draft') + '</span></div>'
@@ -100,7 +120,7 @@
         inspect(record, item);
       });
       list.appendChild(item);
-      if (index === 0 && typeof window.selectSurvey === 'function') inspect(record, item);
+      if (index === selectedIndex && typeof window.selectSurvey === 'function') inspect(record, item);
     });
   }
 
@@ -193,10 +213,25 @@
 
   function exportCsv() {
     const headers = ['Survey ID', 'Vessel', 'IMO', 'Date', 'Port', 'Status', 'B/L Cargo MT', 'Draft Survey Cargo MT', 'Short/Excess MT', 'Shore Scale MT'];
+    const csvText = function (value) {
+      const text = String(value == null ? '' : value);
+      return /^[\s]*[=+\-@]/.test(text) ? "'" + text : text;
+    };
     const rows = recordsCache.map(function (record) {
       const cargo = Number(result(record, 'cargo_mt'));
       const bl = Number(record.bl_cargo_mt);
-      return [record.id, record.vessel && record.vessel.name, record.vessel && record.vessel.imo_number, record.survey_date, record.port, record.status, record.bl_cargo_mt, Number.isFinite(cargo) ? cargo : '', Number.isFinite(cargo) && bl > 0 ? cargo - bl : '', record.shore_scale_cargo_mt];
+      return [
+        csvText(record.id),
+        csvText(record.vessel && record.vessel.name),
+        csvText(record.vessel && record.vessel.imo_number),
+        csvText(record.survey_date),
+        csvText(record.port),
+        csvText(record.status),
+        record.bl_cargo_mt,
+        Number.isFinite(cargo) ? cargo : '',
+        Number.isFinite(cargo) && bl > 0 ? cargo - bl : '',
+        record.shore_scale_cargo_mt,
+      ];
     });
     const csv = [headers, ...rows].map(row => row.map(value => '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"').join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -210,10 +245,16 @@
 
   function updateApproveButton(record) {
     const button = document.getElementById('approveAuditButton');
-    if (!button) return;
-    const approved = record && record.status === 'approved';
-    button.disabled = approved;
-    button.textContent = approved ? 'Audit Approved' : 'Approve Audit';
+    const approved = Boolean(record && record.status === 'approved');
+    if (button) {
+      button.disabled = !record || approved;
+      const label = button.querySelector('[data-approve-label]');
+      if (label) label.textContent = approved ? 'Audit Approved' : 'Approve Audit';
+    }
+    ['editSurveyButton', 'deleteSurveyButton', 'printReportButton'].forEach(function (id) {
+      const action = document.getElementById(id);
+      if (action) action.disabled = !record;
+    });
   }
 
   async function approveSelectedSurvey() {
@@ -223,30 +264,54 @@
     try {
       const response = await window.VesselSurveyAuth.request('/api/v1/surveys/' + encodeURIComponent(selectedRecord.id) + '/approve', { method: 'POST' });
       selectedRecord = response.survey;
+      const selectedIndex = recordsCache.findIndex(function (record) { return String(record.id) === String(selectedRecord.id); });
+      if (selectedIndex >= 0) recordsCache[selectedIndex] = selectedRecord;
       updateApproveButton(selectedRecord);
+      renderSurveyList(recordsCache);
       const status = document.querySelector('.signed-banner span');
       if (status) status.textContent = 'Survey approved and signed off • ' + selectedRecord.id;
+      await loadData();
     } catch (error) {
       if (button) button.disabled = false;
       window.alert(error.message || 'The survey could not be approved.');
     }
   }
 
-  async function loadData() {
+  let hasLoadedData = false;
+  let loadPromise = null;
+  function loadData() {
+    if (loadPromise) return loadPromise;
     const auth = window.VesselSurveyAuth;
-    if (!auth || !auth.token()) return;
-    try {
-      const responses = await Promise.all([
-        auth.request('/api/v1/admin/summary'),
-        auth.request('/api/v1/surveys?per_page=100'),
-      ]);
-      const records = responses[1].data || [];
-      recordsCache = records;
-      renderDashboard(responses[0], records);
-      renderSurveyList(records);
-      if (typeof window.applySurveyFilters === 'function') window.applySurveyFilters();
-    } catch (_) {
-    }
+    if (!auth || !auth.token()) return Promise.resolve(false);
+    loadPromise = (async function () {
+      try {
+        const surveysRequest = document.getElementById('surveysList')
+          ? auth.requestAll('/api/v1/surveys')
+          : auth.request('/api/v1/surveys?per_page=100');
+        const responses = await Promise.all([
+          auth.request('/api/v1/admin/summary'),
+          surveysRequest,
+        ]);
+        const records = responses[1].data || [];
+        recordsCache = records;
+        renderDashboard(responses[0], records);
+        renderSurveyList(records);
+        if (typeof window.applySurveyFilters === 'function') window.applySurveyFilters();
+        hasLoadedData = true;
+        auth.clearNotice('surveyDataNotice');
+        return true;
+      } catch (error) {
+        if (error instanceof TypeError) auth.setConnectionStatus('Connection unavailable', 'offline');
+        const message = hasLoadedData
+          ? 'Dashboard data could not be refreshed. The previously loaded data is still shown.'
+          : 'Dashboard data could not be loaded. Check the server connection and refresh the page.';
+        auth.showNotice('surveyDataNotice', message);
+        console.error('Could not load dashboard survey data.', error);
+        return false;
+      }
+    }());
+    loadPromise = loadPromise.finally(function () { loadPromise = null; });
+    return loadPromise;
   }
 
   async function editSelectedFinancials() {
@@ -286,11 +351,17 @@
   let pollTimer = null;
   window.addEventListener('vessel-admin-ready', function () {
     loadData();
-    if (!pollTimer) {
+    if (!document.getElementById('surveysList') && !pollTimer) {
       pollTimer = window.setInterval(loadData, 15000);
     }
   });
-  window.addEventListener('vessel-admin-refresh', loadData);
+  window.addEventListener('vessel-admin-refresh', function (event) {
+    if (event.detail && typeof event.detail.waitUntil === 'function') {
+      event.detail.waitUntil(loadData());
+    } else {
+      loadData();
+    }
+  });
   document.addEventListener('DOMContentLoaded', function () {
     const button = document.getElementById('approveAuditButton');
     if (button) button.addEventListener('click', approveSelectedSurvey);
