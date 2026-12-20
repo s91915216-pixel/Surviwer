@@ -4,7 +4,7 @@
 
 1. नई Android APK इंस्टॉल करें। पुराने app का pending काम हो तो पहले sync करें; उसे बिना sync किए uninstall न करें।
 2. Admin का सही नया पेज खोलें: `https://surviwer-production.up.railway.app/admin/login.html`। नए backend/admin deployment के बाद browser में Ctrl+Shift+R करें। Firebase वाले अलग admin पेज पर नई files publish होने तक पुराना UI दिख सकता है।
-3. दिए गए test account से mobile में login करें। यह **सामान्य user** है। Web admin की जाँच अपने administrator account से करें; सामान्य user को admin में प्रवेश न मिलना सही परिणाम है।
+3. Mobile की जाँच दिए गए **सामान्य user** से और web admin की जाँच दिए गए **test admin** से करें। सामान्य user को admin में प्रवेश न मिलना सही परिणाम है। दोनों logins के password अलग हैं।
 4. जाँच के लिए नया test survey बनाएँ। वास्तविक approved survey या दूसरे user का data बदलकर परीक्षण न करें।
 
 ## Mobile app
