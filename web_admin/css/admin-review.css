@@ -22,7 +22,11 @@
   .table-header-toolbar, .search-filter-bar, .filter-bar, .toolbar { flex-wrap: wrap; gap: 8px; }
   .master-detail-grid, .content-grid { grid-template-columns: minmax(0, 1fr); }
   .master-detail-grid > *, .content-grid > *, .table-container-card, .table-card { min-width: 0; max-width: 100%; }
-  .hydro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hydro-grid, .hydro-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hydro-tile { min-width: 0; overflow-wrap: anywhere; }
+  .inspector-header { flex-direction: column; align-items: stretch; gap: 12px; }
+  .inspector-header > * { min-width: 0; max-width: 100%; }
+  .vessel-title, .vessel-sub, .evidence-card-body { overflow-wrap: anywhere; }
   .inspector-actions { flex-wrap: wrap; }
   select, input { max-width: 100%; }
   .main-wrapper, .content-area, .inspector-panel, .surveys-layout, .fleet-layout { min-width: 0; max-width: 100%; }
