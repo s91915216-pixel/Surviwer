@@ -230,7 +230,168 @@ final activeSurveyProvider =
       ActiveSurveyNotifier.new,
     );
 
+final savedCaptureDraftsProvider = StreamProvider((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return (db.select(db.surveyRecords)
+        ..where((row) => row.status.equals('capturing'))
+        ..orderBy([(row) => OrderingTerm.desc(row.updatedAt)]))
+      .watch();
+});
+
 class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
+  Map<String, dynamic> _capturePayload(ActiveSurveyState draft) => {
+    'id': draft.surveyId,
+    'ship_name': draft.ship.name,
+    'imo': draft.ship.imo,
+    'survey_date': draft.surveyDate.toIso8601String(),
+    'survey_type': draft.surveyType,
+    'port': draft.port,
+    'capture_checkpoint': {
+      'version': 1,
+      'ship': draft.ship.toJson(),
+      'alongside_side': draft.alongsideSide,
+      'density': draft.density,
+      'bl_cargo_mt': draft.blCargoMt,
+      'shore_scale_cargo_mt': draft.shoreScaleCargoMt,
+      'remarks': draft.remarks,
+      'hydrostatic_table': draft.hydrostaticTable
+          .map(
+            (p) => {
+              'draft': p.draft,
+              'displacement': p.displacement,
+              'lcf': p.lcf,
+              'tpc': p.tpc,
+              'mctc': p.mctc,
+            },
+          )
+          .toList(),
+      'readings': draft.readings.map(
+        (code, r) => MapEntry(code, {
+          'station_name': r.stationName,
+          'reading': r.reading,
+          'confidence': r.confidence,
+          'captured_at': r.capturedAt.toIso8601String(),
+          'image_path': r.imagePath,
+          'video_path': r.videoPath,
+          'image_sha256': r.imageSha256,
+          'raw_ocr_text': r.rawOcrText,
+          'is_manual_override': r.isManualOverride,
+          'observation_id': r.observationId,
+        }),
+      ),
+    },
+  };
+
+  Future<void> _saveCapture(ActiveSurveyState draft) async {
+    if (draft.ship.id.isEmpty || !draft.ship.hasValidParticulars) {
+      throw StateError('Select a registered vessel before saving readings.');
+    }
+    final db = ref.read(appDatabaseProvider);
+    await db.transaction(() async {
+      final previous = await (db.select(
+        db.surveyRecords,
+      )..where((r) => r.id.equals(draft.surveyId))).getSingleOrNull();
+      if (previous != null && previous.status != 'capturing') {
+        throw StateError(
+          'This survey has already been saved for submission. Start a new survey.',
+        );
+      }
+      await db
+          .into(db.surveyRecords)
+          .insertOnConflictUpdate(
+            SurveyRecordsCompanion.insert(
+              id: draft.surveyId,
+              shipId: draft.ship.id,
+              status: 'capturing',
+              payloadJson: jsonEncode(_capturePayload(draft)),
+              updatedAt: DateTime.now().toUtc(),
+            ),
+          );
+    });
+  }
+
+  Future<void> resumeCapture(String surveyId) async {
+    final db = ref.read(appDatabaseProvider);
+    final row =
+        await (db.select(db.surveyRecords)..where(
+              (r) => r.id.equals(surveyId) & r.status.equals('capturing'),
+            ))
+            .getSingleOrNull();
+    if (row == null)
+      throw StateError('This saved draft is no longer available.');
+    final p = jsonDecode(row.payloadJson) as Map<String, dynamic>;
+    final c = p['capture_checkpoint'] as Map<String, dynamic>;
+    if (c['version'] != 1) throw StateError('Unsupported saved draft format.');
+    final ship = Ship.fromJson(c['ship'] as Map<String, dynamic>);
+    if (!ship.hasValidParticulars ||
+        ship.id != row.shipId ||
+        p['id'] != row.id) {
+      throw StateError(
+        'Saved vessel details are incomplete. The draft has been retained.',
+      );
+    }
+    final readings = (c['readings'] as Map<String, dynamic>).map((code, raw) {
+      final r = raw as Map<String, dynamic>;
+      final value = (r['reading'] as num).toDouble();
+      if (!const ['FP', 'FS', 'MP', 'MS', 'AP', 'AS'].contains(code) ||
+          !value.isFinite ||
+          value < 0 ||
+          value > 30) {
+        throw StateError(
+          'Invalid saved station reading. The draft has been retained.',
+        );
+      }
+      return MapEntry(
+        code,
+        StationReadingRecord(
+          stationCode: code,
+          stationName: r['station_name'] as String,
+          reading: value,
+          confidence: r['confidence'] as int,
+          capturedAt: DateTime.parse(r['captured_at'] as String),
+          imagePath: r['image_path'] as String?,
+          videoPath: r['video_path'] as String?,
+          imageSha256: r['image_sha256'] as String?,
+          rawOcrText: r['raw_ocr_text'] as String?,
+          isManualOverride: r['is_manual_override'] == true,
+          observationId: r['observation_id'] as String?,
+        ),
+      );
+    });
+    final restored = ActiveSurveyState(
+      surveyId: row.id,
+      ship: ship,
+      surveyDate: DateTime.parse(p['survey_date'] as String),
+      port: p['port'] as String,
+      surveyType: p['survey_type'] as String,
+      alongsideSide: c['alongside_side'] as String,
+      density: (c['density'] as num).toDouble(),
+      blCargoMt: (c['bl_cargo_mt'] as num?)?.toDouble(),
+      shoreScaleCargoMt: (c['shore_scale_cargo_mt'] as num?)?.toDouble(),
+      remarks: c['remarks'] as String,
+      readings: readings,
+      hydrostaticTable: (c['hydrostatic_table'] as List).map((raw) {
+        final h = raw as Map<String, dynamic>;
+        return HydrostaticPoint(
+          draft: (h['draft'] as num).toDouble(),
+          displacement: (h['displacement'] as num).toDouble(),
+          lcf: (h['lcf'] as num).toDouble(),
+          tpc: (h['tpc'] as num).toDouble(),
+          mctc: (h['mctc'] as num).toDouble(),
+        );
+      }).toList(),
+      syncStatusMessage: 'Saved draft restored from this device',
+    );
+    if (!restored.density.isFinite ||
+        restored.density < 0.5 ||
+        restored.density > 2) {
+      throw StateError(
+        'Invalid saved water density. The draft has been retained.',
+      );
+    }
+    state = restored;
+  }
+
   String _generateSurveyId(DateTime now) =>
       'SUR-${DateFormat('yyyy-MMdd-HHmmss').format(now)}-${(now.millisecond % 900 + 100)}';
 
@@ -293,6 +454,16 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
             final payload =
                 jsonDecode(entry.payloadJson) as Map<String, dynamic>;
             final api = ref.read(apiClientProvider);
+            if (entityType != 'survey') {
+              final parentId = payload['survey_id']?.toString();
+              if (parentId != null) {
+                final parent = await (db.select(
+                  db.surveyRecords,
+                )..where((r) => r.id.equals(parentId))).getSingleOrNull();
+                // Unfinished captures stay local until their complete parent survey is queued.
+                if (parent?.status == 'capturing') continue;
+              }
+            }
             if (entityType == 'survey') {
               await _pushSurveyPayload(payload);
             } else if (entityType == 'draft_reading_observation') {
@@ -389,7 +560,7 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
     }
   }
 
-  void updateDetails({
+  Future<void> updateDetails({
     DateTime? surveyDate,
     String? port,
     String? surveyType,
@@ -400,7 +571,7 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
     double? shoreScaleCargoMt,
     bool clearShoreCargo = false,
     String? remarks,
-  }) {
+  }) async {
     for (final value in [blCargoMt, shoreScaleCargoMt]) {
       if (value != null && (!value.isFinite || value < 0))
         throw ArgumentError(
@@ -409,7 +580,7 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
     }
     if (density != null && (!density.isFinite || density < 0.5 || density > 2))
       throw ArgumentError('Invalid water density.');
-    state = state.copyWith(
+    final updated = state.copyWith(
       surveyDate: surveyDate,
       port: port,
       surveyType: surveyType,
@@ -421,6 +592,8 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
       clearShoreCargo: clearShoreCargo,
       remarks: remarks,
     );
+    await _saveCapture(updated);
+    state = updated;
   }
 
   Future<void> saveStationReading({
@@ -438,6 +611,7 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
     required bool isManualOverride,
     String? correctionReason,
   }) async {
+    final draft = state;
     if (isManualOverride && (correctionReason?.trim().length ?? 0) < 3) {
       throw ArgumentError(
         'A reason is required for manual entry or correction.',
@@ -450,17 +624,17 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
       throw ArgumentError('Invalid station or reading.');
     final now = DateTime.now();
     final observationId =
-        '${state.surveyId}:$stationCode:${now.microsecondsSinceEpoch}';
+        '${draft.surveyId}:$stationCode:${now.microsecondsSinceEpoch}';
     final repo = ref.read(draftEvidenceRepositoryProvider);
     imagePath = await repo.retainMedia(
       imagePath,
-      '${state.surveyId}_${stationCode}_${now.microsecondsSinceEpoch}_image',
+      '${draft.surveyId}_${stationCode}_${now.microsecondsSinceEpoch}_image',
     );
     videoPath = await repo.retainMedia(
       videoPath,
-      '${state.surveyId}_${stationCode}_${now.microsecondsSinceEpoch}_video',
+      '${draft.surveyId}_${stationCode}_${now.microsecondsSinceEpoch}_video',
     );
-    final updated = Map<String, StationReadingRecord>.from(state.readings);
+    final updated = Map<String, StationReadingRecord>.from(draft.readings);
     updated[stationCode] = StationReadingRecord(
       stationCode: stationCode,
       stationName: stationName,
@@ -481,7 +655,7 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
         await repo.recordObservation(
           DraftReadingObservation(
             id: finalObservationId,
-            surveyId: state.surveyId,
+            surveyId: draft.surveyId,
             station: stationCode,
             capturedAt: now,
             imagePath: imagePath,
@@ -499,7 +673,7 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
           DraftReadingReview(
             id: 'rev:$finalObservationId',
             observationId: finalObservationId,
-            surveyId: state.surveyId,
+            surveyId: draft.surveyId,
             station: stationCode,
             action: isManualOverride
                 ? DraftReadingReviewAction.corrected
@@ -509,8 +683,11 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
             correctionReason: isManualOverride ? correctionReason : null,
           ),
         );
+        await _saveCapture(draft.copyWith(readings: updated));
       });
-      state = state.copyWith(readings: updated);
+      if (state.surveyId == draft.surveyId) {
+        state = state.copyWith(readings: updated);
+      }
     } catch (error) {
       state = state.copyWith(
         syncStatusMessage: 'Evidence could not be saved: $error',

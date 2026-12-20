@@ -15,7 +15,9 @@ import '../../../../core/errors/app_exception.dart';
 final apiAuthRepositoryProvider = authRepositoryProvider;
 
 class HomePage extends ConsumerStatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.restoreSession = false});
+
+  final bool restoreSession;
 
   @override
   ConsumerState<HomePage> createState() => _HomePageState();
@@ -26,12 +28,13 @@ class _HomePageState extends ConsumerState<HomePage> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isSigningIn = false;
-  bool _checkingSession = true;
+  late final bool _checkingSession;
 
   @override
   void initState() {
     super.initState();
-    _restoreSession();
+    _checkingSession = widget.restoreSession;
+    if (_checkingSession) _restoreSession();
   }
 
   @override
@@ -43,6 +46,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_checkingSession) return const _StartupSplash();
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: AppColors.referenceNavy,
@@ -243,17 +247,21 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _restoreSession() async {
+    var restoreDashboard = false;
     try {
       final token = await ref.read(apiClientProvider).readAccessToken();
       if (token == null || token.isEmpty) return;
+      final previousUser = await ref.read(apiClientProvider).readCachedUser();
       final response = await ref
           .read(apiClientProvider)
           .get<Map<String, dynamic>>('/api/v1/auth/me');
       final user = response.data?['user'] as Map<String, dynamic>?;
-      if (user == null || user['is_active'] != true)
+      if (user == null ||
+          user['is_active'] != true ||
+          (previousUser != null && previousUser['role'] != user['role']))
         throw const ApiException('Account is inactive.', statusCode: 403);
       await ref.read(apiClientProvider).saveCachedUser(user);
-      if (mounted) context.goNamed(RouteNames.dashboard);
+      restoreDashboard = true;
     } catch (error) {
       final serverRejected =
           error is ApiException &&
@@ -261,7 +269,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (!serverRejected &&
           AppConfig.allowOfflineAccess &&
           await ref.read(apiClientProvider).hasValidOfflineSession()) {
-        if (mounted) context.goNamed(RouteNames.dashboard);
+        restoreDashboard = true;
       } else {
         await ref.read(apiClientProvider).clearAccessToken();
         if (serverRejected) {
@@ -269,7 +277,11 @@ class _HomePageState extends ConsumerState<HomePage> {
         }
       }
     } finally {
-      if (mounted) setState(() => _checkingSession = false);
+      if (mounted) {
+        context.goNamed(
+          restoreDashboard ? RouteNames.dashboard : RouteNames.home,
+        );
+      }
     }
   }
 
@@ -688,6 +700,53 @@ class _HomePageState extends ConsumerState<HomePage> {
     confirmController.dispose();
     if (created == true && mounted) context.goNamed(RouteNames.dashboard);
   }
+}
+
+class _StartupSplash extends StatelessWidget {
+  const _StartupSplash();
+
+  @override
+  Widget build(BuildContext context) =>
+      const AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: AppColors.referenceNavy,
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _BrandMark(),
+                    SizedBox(height: 24),
+                    Text(
+                      'Vessel Draft\nSurvey',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        height: 1.1,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    SizedBox(height: 32),
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                        semanticsLabel: 'Checking saved session',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _BrandMark extends StatelessWidget {

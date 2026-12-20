@@ -84,20 +84,24 @@ class _EvidenceVideoState extends State<EvidenceVideo> {
           child: VideoPlayer(controller),
         ),
         VideoProgressIndicator(controller, allowScrubbing: true),
-        IconButton(
-          tooltip: controller.value.isPlaying
-              ? 'Pause evidence video'
-              : 'Play evidence video',
-          onPressed: () async {
-            if (controller.value.isPlaying) {
-              await controller.pause();
-            } else {
-              await controller.play();
-            }
-            if (mounted) setState(() {});
-          },
-          icon: Icon(
-            controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
+        ValueListenableBuilder<VideoPlayerValue>(
+          valueListenable: controller,
+          builder: (context, value, child) => IconButton(
+            tooltip: value.isPlaying
+                ? 'Pause evidence video'
+                : 'Play evidence video',
+            onPressed: () async {
+              if (controller.value.isPlaying) {
+                await controller.pause();
+              } else {
+                if (controller.value.duration > Duration.zero &&
+                    controller.value.position >= controller.value.duration) {
+                  await controller.seekTo(Duration.zero);
+                }
+                await controller.play();
+              }
+            },
+            icon: Icon(value.isPlaying ? Icons.pause : Icons.play_arrow),
           ),
         ),
       ],

@@ -74,6 +74,7 @@ class _VesselDraftSurveyAppState extends ConsumerState<VesselDraftSurveyApp>
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
       title: 'Vessel Draft Survey',
       theme: AppTheme.light,
       routerConfig: appRouter,

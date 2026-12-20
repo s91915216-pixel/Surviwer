@@ -309,13 +309,13 @@ class _ParticularsCard extends StatelessWidget {
           ),
           _ParticularRow(
             icon: Icons.height_rounded,
-            label: 'Depth',
-            value: ship.depth,
+            label: 'Maximum draft',
+            value: ship.maxDraft,
           ),
           _ParticularRow(
             icon: Icons.anchor_rounded,
-            label: 'Deadweight',
-            value: ship.deadweight,
+            label: 'Lightship',
+            value: ship.lightship,
             showDivider: false,
           ),
         ],

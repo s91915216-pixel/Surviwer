@@ -29,6 +29,23 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   Map<String, dynamic> _user = const {};
   bool _isLoading = true;
   bool _loggingOut = false;
+  bool _openingDraft = false;
+  static const _pageSize = 10;
+  int _currentPage = 1;
+  int _lastPage = 1;
+  int _totalSurveys = 0;
+  String? _historyNotice;
+  String _savedDraftSummary(String raw) {
+    try {
+      final payload = jsonDecode(raw) as Map<String, dynamic>;
+      final checkpoint = payload['capture_checkpoint'] as Map<String, dynamic>;
+      final count = (checkpoint['readings'] as Map).length;
+      return '${payload['ship_name']} • $count/6 readings • ${_formatSurveyDate(payload['survey_date'])}';
+    } catch (_) {
+      return 'Saved on this device';
+    }
+  }
+
   String _searchQuery = '';
   bool _sortAscending = false;
   Timer? _searchDebounce;
@@ -134,24 +151,39 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     }
   }
 
-  Future<void> _loadRecentSurveys() async {
+  Future<void> _startNewSurvey() async {
+    await context.pushNamed(RouteNames.selectShip);
+    if (mounted) await _loadRecentSurveys();
+  }
+
+  Future<void> _loadRecentSurveys({int page = 1, bool syncFirst = true}) async {
     final version = ++_requestVersion;
+    final search = _searchQuery.trim();
+    final ascending = _sortAscending;
     _requestToken?.cancel();
     final requestToken = CancelToken();
     _requestToken = requestToken;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _historyNotice = null;
+    });
     try {
-      await ref.read(activeSurveyProvider.notifier).syncPendingSurveys();
+      if (syncFirst) {
+        await ref.read(activeSurveyProvider.notifier).syncPendingSurveys();
+      }
     } catch (_) {}
+    if (!mounted || version != _requestVersion) return;
     try {
       final api = ref.read(apiClientProvider);
       final res = await api.get<Map<String, dynamic>>(
         '/api/v1/surveys',
         cancelToken: requestToken,
         queryParameters: {
-          'per_page': 50,
-          if (_searchQuery.trim().isNotEmpty) 'search': _searchQuery.trim(),
-          'sort': _sortAscending ? 'asc' : 'desc',
+          'per_page': _pageSize,
+          'page': page,
+          'order_by': 'created_at',
+          if (search.isNotEmpty) 'search': search,
+          'sort': ascending ? 'asc' : 'desc',
         },
       );
       final list = (res.data?['data'] as List<dynamic>?) ?? [];
@@ -170,14 +202,30 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         );
       }).toList();
 
+      final lastPage = (res.data?['last_page'] as num?)?.toInt() ?? 1;
+      if (mounted &&
+          version == _requestVersion &&
+          page > lastPage &&
+          lastPage >= 1) {
+        await _loadRecentSurveys(page: lastPage, syncFirst: false);
+        return;
+      }
+
       if (mounted && version == _requestVersion) {
         setState(() {
           _recentSurveys = mapped;
+          _currentPage = (res.data?['current_page'] as num?)?.toInt() ?? page;
+          _lastPage = lastPage < 1 ? 1 : lastPage;
+          _totalSurveys =
+              (res.data?['total'] as num?)?.toInt() ?? mapped.length;
           _isLoading = false;
         });
       }
     } catch (error) {
-      if (error is RequestCancelledException) return;
+      if (!mounted ||
+          version != _requestVersion ||
+          error is RequestCancelledException)
+        return;
       if (error is ApiException &&
           (error.statusCode == 401 || error.statusCode == 403)) {
         await ref.read(apiClientProvider).clearAccessToken();
@@ -189,36 +237,89 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       try {
         final db = ref.read(appDatabaseProvider);
         final rows = await db.select(db.surveyRecords).get();
-        final mapped = rows.reversed.take(10).map((row) {
-          String shipName = row.shipId;
-          String date = 'Offline';
-          Map<String, dynamic> payload = const {};
+        rows.sort((a, b) {
+          final date = a.updatedAt.compareTo(b.updatedAt);
+          final order = date == 0 ? a.id.compareTo(b.id) : date;
+          return ascending ? order : -order;
+        });
+        final matching = rows.where((row) {
+          if (row.status == 'capturing') return false;
+          if (search.isEmpty) return true;
           try {
-            payload = jsonDecode(row.payloadJson) as Map<String, dynamic>;
-            shipName = (payload['ship_name'] ?? row.shipId).toString();
-            date = _formatSurveyDate(
-              payload['survey_date'],
-              timestamp: row.updatedAt.toIso8601String(),
+            final p = jsonDecode(row.payloadJson) as Map<String, dynamic>;
+            return ['ship_name', 'imo', 'port', 'survey_type'].any(
+              (key) =>
+                  p[key]?.toString().toLowerCase().contains(
+                    search.toLowerCase(),
+                  ) ??
+                  false,
             );
-          } catch (_) {}
-          return _RecentSurvey(
-            data: payload,
-            vesselName: shipName,
-            imo: (payload['imo'] ?? '—').toString(),
-            date: date,
-            surveyType: (payload['survey_type'] ?? 'Draft Survey').toString(),
-            status: row.status,
-          );
+          } catch (_) {
+            return false;
+          }
         }).toList();
+        final lastPage = matching.isEmpty
+            ? 1
+            : (matching.length / _pageSize).ceil();
+        final localPage = page.clamp(1, lastPage).toInt();
+        final mapped = matching
+            .skip((localPage - 1) * _pageSize)
+            .take(_pageSize)
+            .map((row) {
+              String shipName = row.shipId;
+              String date = 'Offline';
+              Map<String, dynamic> payload = const {};
+              try {
+                payload = jsonDecode(row.payloadJson) as Map<String, dynamic>;
+                shipName = (payload['ship_name'] ?? row.shipId).toString();
+                date = _formatSurveyDate(
+                  payload['survey_date'],
+                  timestamp: row.updatedAt.toIso8601String(),
+                );
+              } catch (_) {}
+              return _RecentSurvey(
+                data: {
+                  ...payload,
+                  'id': row.id,
+                  'status': row.status,
+                  'vessel': {'name': shipName, 'imo_number': payload['imo']},
+                  if (payload['readings'] is Map)
+                    'readings': (payload['readings'] as Map).entries
+                        .map(
+                          (entry) => {
+                            'station': entry.key,
+                            'reading_m': entry.value,
+                          },
+                        )
+                        .toList(),
+                },
+                vesselName: shipName,
+                imo: (payload['imo'] ?? '—').toString(),
+                date: date,
+                surveyType: (payload['survey_type'] ?? 'Draft Survey')
+                    .toString(),
+                status: row.status,
+              );
+            })
+            .toList();
         if (mounted && version == _requestVersion) {
           setState(() {
             _recentSurveys = mapped;
+            _currentPage = localPage;
+            _lastPage = lastPage;
+            _totalSurveys = matching.length;
+            _historyNotice =
+                'Server unavailable. Showing saved surveys on this device.';
             _isLoading = false;
           });
         }
       } catch (_) {
         if (mounted && version == _requestVersion)
-          setState(() => _isLoading = false);
+          setState(() {
+            _isLoading = false;
+            _historyNotice =
+                'Could not load surveys. Check your connection and refresh.';
+          });
       }
     }
   }
@@ -242,6 +343,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    final savedDrafts = ref.watch(savedCaptureDraftsProvider);
     return Scaffold(
       backgroundColor: AppColors.background,
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
@@ -251,7 +353,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           children: [
             FloatingActionButton.extended(
               heroTag: 'new-survey-fab',
-              onPressed: () => context.pushNamed(RouteNames.selectShip),
+              onPressed: _startNewSurvey,
               icon: const Icon(Icons.add_task),
               label: const Text('New Survey'),
             ),
@@ -259,7 +361,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             FloatingActionButton.extended(
               heroTag: 'quick-read-fab',
               backgroundColor: AppColors.teal,
-              onPressed: () => context.pushNamed(RouteNames.captureDrafts),
+              onPressed: _startNewSurvey,
               icon: const Icon(Icons.camera_alt_outlined),
               label: const Text('Quick Read Draft'),
             ),
@@ -270,9 +372,14 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         backgroundColor: AppColors.primaryNavy,
         foregroundColor: Colors.white,
         toolbarHeight: 56,
-        centerTitle: true,
+        automaticallyImplyLeading: false,
+        centerTitle: false,
+        titleSpacing: 16,
+        actionsPadding: const EdgeInsets.only(right: 8),
         title: const Text(
           'Dashboard',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -283,22 +390,22 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           IconButton(
             onPressed: () => context.push('/sync-status'),
             tooltip: 'Pending sync and errors',
-            icon: const Icon(Icons.sync_problem),
+            icon: const Icon(Icons.sync_problem, size: 24),
           ),
           IconButton(
             onPressed: () => context.pushNamed(RouteNames.profile),
             tooltip: 'Profile',
-            icon: const Icon(Icons.person_outline_rounded, size: 22),
+            icon: const Icon(Icons.person_outline_rounded, size: 24),
           ),
           IconButton(
             onPressed: _loggingOut ? null : _logout,
             tooltip: 'Log out',
-            icon: const Icon(Icons.logout_rounded, size: 22),
+            icon: const Icon(Icons.logout_rounded, size: 24),
           ),
           IconButton(
             onPressed: _loadRecentSurveys,
             tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh_rounded, size: 22),
+            icon: const Icon(Icons.refresh_rounded, size: 24),
           ),
         ],
       ),
@@ -331,6 +438,46 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                   children: [
                     _ProfileHeader(user: _user),
                     const SizedBox(height: 16),
+                    if (savedDrafts.hasError)
+                      const Text(
+                        'Saved drafts could not be loaded. Retry opening this screen.',
+                      ),
+                    for (final draft in savedDrafts.asData?.value ?? [])
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.edit_note),
+                          title: const Text('Continue saved draft'),
+                          subtitle: Text(_savedDraftSummary(draft.payloadJson)),
+                          enabled: !_openingDraft,
+                          onTap: () async {
+                            if (_openingDraft) return;
+                            setState(() => _openingDraft = true);
+                            try {
+                              await ref
+                                  .read(activeSurveyProvider.notifier)
+                                  .resumeCapture(draft.id);
+                              if (context.mounted) {
+                                await context.pushNamed(
+                                  RouteNames.captureDrafts,
+                                );
+                              }
+                            } catch (error) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Draft could not be opened: $error',
+                                    ),
+                                  ),
+                                );
+                              }
+                            } finally {
+                              if (mounted)
+                                setState(() => _openingDraft = false);
+                            }
+                          },
+                        ),
+                      ),
                     TextField(
                       onChanged: (value) {
                         setState(() => _searchQuery = value);
@@ -381,7 +528,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                           highlighted: true,
                           iconSize: actionIconSize,
                           fontSize: actionFontSize,
-                          onTap: () => context.pushNamed(RouteNames.selectShip),
+                          onTap: _startNewSurvey,
                         ),
                         _DashboardAction(
                           label: 'Surveys',
@@ -418,11 +565,23 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    if (_historyNotice != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          _historyNotice!,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
                     if (_isLoading)
                       const Center(
                         child: Padding(
                           padding: EdgeInsets.all(20),
-                          child: CircularProgressIndicator(),
+                          child: CircularProgressIndicator(
+                            semanticsLabel: 'Loading surveys',
+                          ),
                         ),
                       )
                     else if (_recentSurveys.isEmpty)
@@ -434,10 +593,16 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: AppColors.border),
                         ),
-                        child: const Text(
-                          'No surveys synced yet. Tap "New Survey" to start.',
+                        child: Text(
+                          _historyNotice != null
+                              ? 'No matching saved surveys on this device.'
+                              : _searchQuery.trim().isEmpty
+                              ? 'No surveys yet. Tap "New Survey" to start.'
+                              : 'No surveys match your search.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: AppColors.textSecondary),
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       )
                     else
@@ -452,6 +617,37 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                             ),
                           ),
                         ),
+                      ),
+                    if (_totalSurveys > 0)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${(_currentPage - 1) * _pageSize + 1}–${(_currentPage - 1) * _pageSize + _recentSurveys.length} of $_totalSurveys',
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Previous 10 surveys',
+                            onPressed: _isLoading || _currentPage <= 1
+                                ? null
+                                : () => _loadRecentSurveys(
+                                    page: _currentPage - 1,
+                                    syncFirst: false,
+                                  ),
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          Text('$_currentPage / $_lastPage'),
+                          IconButton(
+                            tooltip: 'Next 10 surveys',
+                            onPressed: _isLoading || _currentPage >= _lastPage
+                                ? null
+                                : () => _loadRecentSurveys(
+                                    page: _currentPage + 1,
+                                    syncFirst: false,
+                                  ),
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
                       ),
                   ],
                 ),
