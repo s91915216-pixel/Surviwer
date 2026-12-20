@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import '../../../../core/media/evidence_video.dart';
@@ -176,7 +177,7 @@ class _SurveyDetailsPageState extends ConsumerState<SurveyDetailsPage> {
         title: const Text('Survey Details'),
         actions: [
           if (survey['status'] == 'approved')
-            IconButton(
+            AsyncIconButton(
               tooltip: 'Share approved PDF',
               icon: const Icon(Icons.picture_as_pdf),
               onPressed: _sharing
@@ -209,12 +210,12 @@ class _SurveyDetailsPageState extends ConsumerState<SurveyDetailsPage> {
                       }
                     }),
             ),
-          IconButton(
+          AsyncIconButton(
             onPressed: _refresh,
             tooltip: 'Refresh audit record',
             icon: const Icon(Icons.refresh),
           ),
-          IconButton(
+          AsyncIconButton(
             tooltip: 'Copy survey data',
             onPressed: _sharing
                 ? null

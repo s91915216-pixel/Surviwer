@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -183,12 +184,12 @@ class _LiveAdminPageState extends ConsumerState<LiveAdminPage> {
       backgroundColor: AppColors.primaryNavy,
       foregroundColor: Colors.white,
       actions: [
-        IconButton(
+        AsyncIconButton(
           tooltip: 'Profile',
           onPressed: () => context.pushNamed(RouteNames.profile),
           icon: const Icon(Icons.person_outline),
         ),
-        IconButton(
+        AsyncIconButton(
           tooltip: 'Refresh',
           onPressed: () => _load(),
           icon: const Icon(Icons.refresh),
@@ -204,13 +205,13 @@ class _LiveAdminPageState extends ConsumerState<LiveAdminPage> {
         children: [
           const Text('Live server records'),
           if (widget.section == AdminSection.overview)
-            TextButton.icon(
+            AsyncTextButton.icon(
               onPressed: () => context.pushNamed(RouteNames.dashboard),
               icon: const Icon(Icons.directions_boat_outlined),
               label: const Text('Open survey workspace'),
             ),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
+          AsyncOutlinedButton.icon(
             onPressed: _openWebAdmin,
             icon: const Icon(Icons.open_in_browser),
             label: const Text('Open web administration'),
@@ -224,7 +225,7 @@ class _LiveAdminPageState extends ConsumerState<LiveAdminPage> {
           else ...[
             if (_error != null) ...[
               Text(_error!),
-              TextButton(
+              AsyncTextButton(
                 onPressed: () => _load(append: _page > 0 && _page < _lastPage),
                 child: const Text('Retry'),
               ),

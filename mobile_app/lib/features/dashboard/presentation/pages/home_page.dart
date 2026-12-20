@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -126,7 +127,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                           ),
                           Align(
                             alignment: Alignment.centerRight,
-                            child: TextButton(
+                            child: AsyncTextButton(
                               onPressed: _showForgotPassword,
                               child: const Text(
                                 'Forgot password?',
@@ -137,7 +138,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                               ),
                             ),
                           ),
-                          TextButton(
+                          AsyncTextButton(
                             onPressed: _checkingSession ? null : _showOtpLogin,
                             child: const Text(
                               'Login with email / mobile OTP',
@@ -151,7 +152,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                           SizedBox(
                             width: double.infinity,
                             height: 58,
-                            child: FilledButton(
+                            child: AsyncFilledButton(
                               onPressed: _isSigningIn || _checkingSession
                                   ? null
                                   : _signIn,
@@ -173,7 +174,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.lg),
-                          TextButton(
+                          AsyncTextButton(
                             onPressed: _checkingSession ? null : _showRegister,
                             child: const Text(
                               'Create a new account',
@@ -184,7 +185,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          TextButton.icon(
+                          AsyncTextButton.icon(
                             onPressed: _showSupport,
                             icon: const Icon(
                               Icons.support_agent_outlined,
@@ -202,7 +203,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                               foregroundColor: Colors.white,
                             ),
                           ),
-                          TextButton(
+                          AsyncTextButton(
                             onPressed: () => context.push('/privacy'),
                             child: const Text(
                               'Privacy and evidence storage',
@@ -210,7 +211,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          TextButton.icon(
+                          AsyncTextButton.icon(
                             onPressed: _showOfflineNotice,
                             icon: const Icon(
                               Icons.file_download_outlined,
@@ -377,13 +378,13 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
           ),
           actions: [
-            TextButton(
+            AsyncTextButton(
               onPressed: busy
                   ? null
                   : () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
-            FilledButton(
+            AsyncFilledButton(
               onPressed: busy
                   ? null
                   : () async {
@@ -491,13 +492,13 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
           ),
           actions: [
-            TextButton(
+            AsyncTextButton(
               onPressed: busy
                   ? null
                   : () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
-            FilledButton(
+            AsyncFilledButton(
               onPressed: busy
                   ? null
                   : () async {
@@ -562,7 +563,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           'Please contact your assigned administrator for login, vessel or survey support.',
         ),
         actions: [
-          TextButton(
+          AsyncTextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close'),
           ),
@@ -633,13 +634,13 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
           ),
           actions: [
-            TextButton(
+            AsyncTextButton(
               onPressed: busy
                   ? null
                   : () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
-            FilledButton(
+            AsyncFilledButton(
               onPressed: busy
                   ? null
                   : () async {
@@ -814,7 +815,7 @@ class _LoginCard extends StatelessWidget {
               hintText: 'Password',
               obscureText: obscurePassword,
               textInputAction: TextInputAction.done,
-              trailing: IconButton(
+              trailing: AsyncIconButton(
                 onPressed: onTogglePassword,
                 tooltip: obscurePassword ? 'Show password' : 'Hide password',
                 icon: Icon(

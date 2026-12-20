@@ -31,3 +31,10 @@
   .survey-layout, .surveys-layout, .stability-layout { display: flex; flex-direction: column; }
   .inspector-panel, .surveys-list-panel { width: 100%; }
 }
+
+/* Keep request progress inside its initiating button, without layout shifts. */
+button.is-api-busy { position:relative; color:transparent !important; cursor:wait; pointer-events:none; }
+button.is-api-busy > * { visibility:hidden; }
+button.is-api-busy::after { content:""; position:absolute; width:18px; height:18px; left:calc(50% - 9px); top:calc(50% - 9px); box-sizing:border-box; border:2px solid var(--api-spinner-color,#0b2545); border-right-color:transparent; border-radius:50%; animation:api-button-spin .75s linear infinite; }
+@keyframes api-button-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { button.is-api-busy::after { animation:none; } }

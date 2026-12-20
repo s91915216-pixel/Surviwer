@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -42,7 +43,7 @@ class CalculatedDraftsPage extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                FilledButton(
+                AsyncFilledButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Back to Capture'),
                 ),
@@ -69,7 +70,7 @@ class CalculatedDraftsPage extends ConsumerWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_rounded, size: 24),
           tooltip: 'Back',
@@ -143,7 +144,7 @@ class CalculatedDraftsPage extends ConsumerWidget {
                 SizedBox(
                   height: 52,
                   width: double.infinity,
-                  child: FilledButton(
+                  child: AsyncFilledButton(
                     onPressed: () {
                       context.pushNamed(RouteNames.calculationResult);
                     },

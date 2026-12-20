@@ -57,6 +57,16 @@ async function main() {
       }
       await page.goto(base+'/login.html');
       assert.equal(await page.locator('#serverUrl').inputValue(),'https://api.review.test');
+      await page.locator('summary').click();
+      await page.locator('#serverUrl').fill('javascript:invalid');
+      await page.locator('#forget-password').click();
+      await page.locator('#resetIdentifier').fill('qa@example.test');
+      await page.locator('#resetButton').click();
+      assert.equal(await page.locator('#resetButton').isDisabled(), false);
+      assert.equal(await page.locator('#resetButton').getAttribute('aria-busy'), null);
+      assert.ok((await page.locator('#resetMessage').innerText()).length > 0);
+      await page.locator('#cancelReset').click();
+
       await page.goto(base+'/fleet.html');
       await page.locator('#vesselsBody tr[data-status]').first().waitFor();
       await page.getByRole('button',{name:/Configured/}).first().click();
@@ -105,6 +115,8 @@ async function main() {
       await page.evaluate(() => { void AdminUI.form('Pending write', [{name:'amount',label:'Amount',type:'number',value:1}], () => new Promise(resolve => { window.finishPendingWrite = resolve; })); });
       await page.locator('dialog[open] button[type=submit]').click();
       await page.locator('dialog[aria-busy=true]').waitFor();
+      await page.locator('dialog button.is-api-busy').waitFor();
+      assert.equal(await page.locator('dialog button[type=submit]').isDisabled(),true);
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('dialog[open]').count(),1);
       await page.evaluate(() => window.finishPendingWrite());

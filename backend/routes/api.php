@@ -38,6 +38,8 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/surveys/{survey}/observations/{observation}/media', [SurveyController::class, 'uploadObservationMedia']);
 
         Route::middleware('admin')->group(function (): void {
+            Route::get('/admin/survey-data/backup', [\App\Http\Controllers\Api\V1\SurveyDataMaintenanceController::class, 'backup'])->middleware('throttle:3,1');
+            Route::delete('/admin/survey-data/backups/{backup}/evidence', [\App\Http\Controllers\Api\V1\SurveyDataMaintenanceController::class, 'cleanup'])->whereUuid('backup');
             Route::post('/vessels', [VesselController::class, 'store']);
             Route::match(['put', 'patch'], '/vessels/{vessel}', [VesselController::class, 'update']);
             Route::delete('/vessels/{vessel}', [VesselController::class, 'destroy']);

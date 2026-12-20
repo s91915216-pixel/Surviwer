@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import '../../domain/services/draft_stability.dart';
 import '../../../../app/config/app_config.dart';
 import 'package:flutter/material.dart';
@@ -216,7 +217,7 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_rounded, size: 24),
           tooltip: 'Back',
@@ -338,7 +339,7 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
                               SizedBox(
                                 height: 52,
                                 width: double.infinity,
-                                child: FilledButton.icon(
+                                child: AsyncFilledButton.icon(
                                   onPressed: _isProcessingOcr
                                       ? null
                                       : _openLiveCamera,
@@ -393,7 +394,7 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
                               SizedBox(
                                 height: 52,
                                 width: double.infinity,
-                                child: OutlinedButton.icon(
+                                child: AsyncOutlinedButton.icon(
                                   onPressed: _isProcessingOcr
                                       ? null
                                       : () => _captureAndExtract(
@@ -429,7 +430,7 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
                                 SizedBox(
                                   height: 48,
                                   width: double.infinity,
-                                  child: TextButton.icon(
+                                  child: AsyncTextButton.icon(
                                     onPressed: () {
                                       context.pushNamed(
                                         RouteNames.draftReadingsSummary,

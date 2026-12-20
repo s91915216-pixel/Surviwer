@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +27,7 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
               'Records remain on this device until the server acknowledges them. Missing evidence must be restored before retrying.',
             ),
           ),
-          FilledButton(
+          AsyncFilledButton(
             onPressed: _retrying
                 ? null
                 : () async {

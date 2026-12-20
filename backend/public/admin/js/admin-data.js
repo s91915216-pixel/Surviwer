@@ -203,10 +203,10 @@
   async function printSelectedSurvey() {
     if (!selectedRecord) { AdminUI.notify('Select a survey before downloading a report.'); return; }
     const button = document.getElementById('printReportButton');
-    if (button) button.disabled = true;
+    if (button) { button.disabled = true; AdminUI.setBusy(button, true); }
     try {
       const auth = window.VesselSurveyAuth;
-      const response = await fetch(auth.apiBase() + '/api/v1/surveys/' + encodeURIComponent(selectedRecord.id) + '/report.pdf', {
+      const response = await auth.fetchWithTimeout(auth.apiBase() + '/api/v1/surveys/' + encodeURIComponent(selectedRecord.id) + '/report.pdf', {
         headers: {Accept: 'application/pdf', Authorization: 'Bearer ' + auth.token()},
       });
       if (!response.ok) {
@@ -220,7 +220,7 @@
       link.href = url; link.download = 'survey-' + selectedRecord.id.replace(/[^a-z0-9_-]/gi, '_') + '.pdf';
       link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) { AdminUI.notify(error.message); }
-    finally { if (button) button.disabled = false; }
+    finally { if (button) { AdminUI.setBusy(button, false); button.disabled = false; } }
   }
 
   function exportCsv() {
@@ -283,7 +283,7 @@
   async function approveSelectedSurvey() {
     if (!selectedRecord || selectedRecord.status === 'approved') return;
     const button = document.getElementById('approveAuditButton');
-    if (button) button.disabled = true;
+    if (button) { button.disabled = true; AdminUI.setBusy(button, true); }
     try {
       const response = await window.VesselSurveyAuth.request('/api/v1/surveys/' + encodeURIComponent(selectedRecord.id) + '/approve', { method: 'POST' });
       selectedRecord = response.survey;
@@ -297,7 +297,7 @@
     } catch (error) {
       if (button) button.disabled = false;
       AdminUI.notify(error.message || 'The survey could not be approved.');
-    }
+    } finally { AdminUI.setBusy(button, false); updateApproveButton(selectedRecord); }
   }
 
   let hasLoadedData = false;
@@ -356,6 +356,8 @@
   async function deleteSelectedSurvey() {
     if (!selectedRecord) return;
     if (!await AdminUI.confirm('Delete survey ' + selectedRecord.id + '?')) return;
+    const button = document.getElementById('deleteSurveyButton');
+    if (button) { button.disabled = true; AdminUI.setBusy(button, true); }
     try {
       await window.VesselSurveyAuth.request('/api/v1/surveys/' + encodeURIComponent(selectedRecord.id), {
         method: 'DELETE',
@@ -365,7 +367,7 @@
         AdminUI.notify('Deletion completed. An audit record was retained on the server.');
     } catch (error) {
       AdminUI.notify(error.message || 'Could not delete survey.');
-    }
+    } finally { AdminUI.setBusy(button, false); updateApproveButton(selectedRecord); }
   }
 
   let pollTimer = null;

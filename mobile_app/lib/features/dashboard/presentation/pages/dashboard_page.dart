@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import '../widgets/survey_history_skeleton.dart';
 import 'package:dio/dio.dart' show CancelToken;
 import 'dart:async';
@@ -135,11 +136,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             'Local survey drafts, pending uploads and retained evidence will be removed. Sync pending records first if you need to keep them. Server records remain available.',
           ),
           actions: [
-            TextButton(
+            AsyncTextButton(
               onPressed: () => Navigator.pop(dialog, false),
               child: const Text('Cancel'),
             ),
-            TextButton(
+            AsyncTextButton(
               onPressed: () => Navigator.pop(dialog, true),
               child: const Text('Log out and clear'),
             ),
@@ -386,14 +387,14 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            FloatingActionButton.extended(
+            AsyncFloatingActionButton.extended(
               heroTag: 'new-survey-fab',
               onPressed: _startNewSurvey,
               icon: const Icon(Icons.add_task),
               label: const Text('New Survey'),
             ),
             const SizedBox(width: 10),
-            FloatingActionButton.extended(
+            AsyncFloatingActionButton.extended(
               heroTag: 'quick-read-fab',
               backgroundColor: AppColors.teal,
               onPressed: _startNewSurvey,
@@ -422,22 +423,22 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           ),
         ),
         actions: [
-          IconButton(
+          AsyncIconButton(
             onPressed: () => context.push('/sync-status'),
             tooltip: 'Pending sync and errors',
             icon: const Icon(Icons.sync_problem, size: 24),
           ),
-          IconButton(
+          AsyncIconButton(
             onPressed: () => context.pushNamed(RouteNames.profile),
             tooltip: 'Profile',
             icon: const Icon(Icons.person_outline_rounded, size: 24),
           ),
-          IconButton(
+          AsyncIconButton(
             onPressed: _loggingOut ? null : _logout,
             tooltip: 'Log out',
             icon: const Icon(Icons.logout_rounded, size: 24),
           ),
-          IconButton(
+          AsyncIconButton(
             onPressed: _loadRecentSurveys,
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded, size: 24),
@@ -532,7 +533,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       decoration: InputDecoration(
                         hintText: 'Search ship, IMO, port or survey type',
                         prefixIcon: const Icon(Icons.search),
-                        suffixIcon: IconButton(
+                        suffixIcon: AsyncIconButton(
                           tooltip: _sortAscending
                               ? 'Newest first'
                               : 'Oldest first',
@@ -662,7 +663,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       ),
                     if (_loadMoreFailed)
                       Center(
-                        child: TextButton.icon(
+                        child: AsyncTextButton.icon(
                           onPressed: () => _loadRecentSurveys(
                             page: _currentPage + 1,
                             syncFirst: false,
@@ -778,7 +779,7 @@ class _ProfileHeader extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
+          AsyncIconButton(
             onPressed: () => context.pushNamed(RouteNames.profile),
             icon: const Icon(Icons.edit_outlined),
           ),
@@ -803,44 +804,50 @@ class _DashboardAction extends StatelessWidget {
   final double iconSize;
   final double fontSize;
   final bool highlighted;
-  final VoidCallback? onTap;
+  final AsyncActionCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: highlighted ? const Color(0xFFEDF6FF) : AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
+    return AsyncAction(
+      onPressed: onTap,
+      builder: (callback, busy) => Material(
+        color: highlighted ? const Color(0xFFEDF6FF) : AppColors.surface,
         borderRadius: BorderRadius.circular(16),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: highlighted ? AppColors.oceanBlue : AppColors.border,
-              width: highlighted ? 1.5 : 1.0,
+        child: InkWell(
+          onTap: callback,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: highlighted ? AppColors.oceanBlue : AppColors.border,
+                width: highlighted ? 1.5 : 1.0,
+              ),
             ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: iconSize,
-                color: highlighted
-                    ? AppColors.oceanBlue
-                    : AppColors.primaryNavy,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: fontSize,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ButtonBusyContent(
+                  busy: busy,
+                  child: Icon(
+                    icon,
+                    size: iconSize,
+                    color: highlighted
+                        ? AppColors.oceanBlue
+                        : AppColors.primaryNavy,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
