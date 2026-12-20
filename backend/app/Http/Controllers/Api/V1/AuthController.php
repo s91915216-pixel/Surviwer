@@ -9,6 +9,8 @@ use App\Notifications\LoginOtpNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -75,7 +77,13 @@ class AuthController extends Controller
             'code_hash' => Hash::make($code),
             'expires_at' => now()->addMinutes(10),
         ]);
-        $this->sendLoginOtp($user, $code);
+        try {
+            $this->sendLoginOtp($user, $code);
+        } catch (Throwable $error) {
+            $challenge->delete();
+            report($error);
+            return response()->json(['message' => 'Verification code delivery is unavailable. Please try again later.'], 503);
+        }
 
         $payload = [
             'message' => 'If the account exists, a verification code has been sent.',
@@ -117,7 +125,7 @@ class AuthController extends Controller
             'new_password' => ['required', 'string', 'min:8', 'max:255'],
         ]);
         $challenge = LoginOtpChallenge::with('user')->findOrFail($data['challenge_id']);
-        if ($challenge->purpose !== 'password_reset' || $challenge->consumed_at || $challenge->expires_at->isPast() || $challenge->attempts >= 5) {
+        if (! $challenge->user?->is_active || $challenge->purpose !== 'password_reset' || $challenge->consumed_at || $challenge->expires_at->isPast() || $challenge->attempts >= 5) {
             throw ValidationException::withMessages(['code' => ['This reset code is no longer valid.']]);
         }
         $challenge->increment('attempts');
@@ -152,7 +160,7 @@ class AuthController extends Controller
             'email' => ['sometimes', 'required', 'email', 'max:190', 'unique:users,email,'.$user->id],
             'phone' => ['sometimes', 'nullable', 'string', 'max:32', 'unique:users,phone,'.$user->id],
             'profile_description' => ['sometimes', 'nullable', 'string', 'max:2000'],
-            'photo_url' => ['sometimes', 'nullable', 'url', 'max:500'],
+            'photo_url' => ['prohibited'],
             'default_vessel_id' => ['sometimes', 'nullable', 'exists:vessels,id'],
             'current_password' => ['nullable', 'string', 'max:255'],
             'new_password' => ['nullable', 'string', 'min:8', 'max:255'],
@@ -193,6 +201,9 @@ class AuthController extends Controller
             $user->delete();
         });
 
+        $previousPath = parse_url((string) $user->photo_url, PHP_URL_PATH);
+        $this->deleteOwnedProfilePhoto($user, is_string($previousPath) ? $previousPath : null);
+
         return response()->json(['deleted' => true]);
     }
 
@@ -203,15 +214,39 @@ class AuthController extends Controller
         ]);
 
         $user = $request->user();
-        $previousPath = parse_url((string) $user->photo_url, PHP_URL_PATH);
-        if (is_string($previousPath) && str_starts_with($previousPath, '/storage/')) {
-            Storage::disk('public')->delete(substr($previousPath, strlen('/storage/')));
+        $disk = Storage::disk('public');
+        $path = $request->file('photo')->store('profile-photos/'.$user->id, 'public');
+        if (! is_string($path) || $path === '') {
+            throw new RuntimeException('Could not store the profile photo. Please retry.');
         }
 
-        $path = $request->file('photo')->store('profile-photos', 'public');
-        $user->update(['photo_url' => Storage::disk('public')->url($path)]);
+        try {
+            $previousPath = DB::transaction(function () use ($user, $disk, $path): ?string {
+                $locked = User::query()->lockForUpdate()->findOrFail($user->id);
+                $previous = parse_url((string) $locked->photo_url, PHP_URL_PATH);
+                $locked->photo_url = $disk->url($path);
+                if (! $locked->save()) {
+                    throw new RuntimeException('Could not update the profile photo. Please retry.');
+                }
+                return is_string($previous) ? $previous : null;
+            });
+        } catch (Throwable $error) {
+            try { $disk->delete($path); } catch (Throwable $cleanupError) { report($cleanupError); }
+            throw $error;
+        }
+
+        $this->deleteOwnedProfilePhoto($user, $previousPath);
 
         return response()->json(['user' => $user->fresh()->load('defaultVessel')]);
+    }
+
+    private function deleteOwnedProfilePhoto(User $user, ?string $previousPath): void
+    {
+        // Legacy/unowned URLs cannot authorize deletion of another stored file.
+        if ($previousPath && str_starts_with($previousPath, '/storage/profile-photos/'.$user->id.'/')) {
+            try { Storage::disk('public')->delete(substr($previousPath, strlen('/storage/'))); }
+            catch (Throwable $cleanupError) { report($cleanupError); }
+        }
     }
 
     private function issueToken(Request $request, bool $adminOnly): JsonResponse
@@ -287,6 +322,9 @@ class AuthController extends Controller
 
     private function tokenResponse(User $user, string $deviceName, int $status = 200): JsonResponse
     {
+        if (! $user->is_active || ($user->role === 'surveyor' && $user->approval_status !== 'approved')) {
+            throw ValidationException::withMessages(['identifier' => ['This account is not active or approved for sign-in.']]);
+        }
         $abilities = $user->isAdmin() ? ['admin'] : [$user->role === 'user' ? 'user' : 'surveyor'];
         $token = $user->createToken(
             $deviceName,

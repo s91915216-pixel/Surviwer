@@ -53,6 +53,28 @@
     if (notice) notice.remove();
   }
 
+  async function fetchWithTimeout(url, options) {
+    const controller = new AbortController();
+    const callerSignal = options && options.signal;
+    const forwardAbort = () => controller.abort();
+    if (callerSignal?.aborted) controller.abort();
+    else callerSignal?.addEventListener('abort', forwardAbort, {once: true});
+    const configured = Number(window.VESSEL_ADMIN_REQUEST_TIMEOUT_MS);
+    const duration = Number.isFinite(configured) && configured >= 1000
+      ? Math.min(configured, 120000) : 20000;
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, duration);
+    try {
+      return await fetch(url, Object.assign({}, options, {signal: controller.signal}));
+    } catch (error) {
+      if (timedOut) throw new Error('The request timed out. Refresh records before retrying to check whether the operation completed.');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', forwardAbort);
+    }
+  }
+
   async function request(path, options) {
     const headers = Object.assign(
       { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -60,7 +82,9 @@
     );
     const accessToken = token();
     if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
-    const response = await fetch(apiBase() + path, Object.assign({}, options, { headers }));
+    let response;
+    try { response = await fetchWithTimeout(apiBase() + path, Object.assign({}, options, { headers })); }
+    catch (error) { setConnectionStatus('Connection unavailable', 'offline'); throw error; }
     setConnectionStatus('Server reachable', 'online');
     clearNotice('adminAuthNotice');
     let body = null;
@@ -100,7 +124,7 @@
 
   async function adminLogin(identifier, password, serverUrl) {
     const base = setApiBase(serverUrl || apiBase());
-    const response = await fetch(base + '/api/v1/admin/login', {
+    const response = await fetchWithTimeout(base + '/api/v1/admin/login', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ identifier: identifier.trim(), password, device_name: 'admin-web' }),
@@ -193,19 +217,29 @@
 
   window.VesselSurveyAuth = { apiBase, setApiBase, adminLogin, clearNotice, logout, request, requestAll, setConnectionStatus, showNotice, token };
   document.addEventListener('DOMContentLoaded', function () {
-    requireAdmin();
     if (onLoginPage()) return;
     const timeout = Math.max(2, Number(window.VESSEL_ADMIN_IDLE_MINUTES) || 30) * 60000;
     const activityKey = 'vessel_draft_last_activity';
     if (!sessionStorage.getItem(activityKey)) sessionStorage.setItem(activityKey, String(Date.now()));
+    function checkIdleSession() {
+      if (!token()) return false;
+      const activity = Number(sessionStorage.getItem(activityKey));
+      const elapsed = Date.now() - activity;
+      if (!Number.isFinite(activity) || activity <= 0 || elapsed < 0 || elapsed >= timeout) {
+        logout(); return false;
+      }
+      if (elapsed >= timeout - 60000) showNotice('sessionWarning', 'Session expires in less than one minute due to inactivity. Use the page to stay signed in.');
+      return true;
+    }
+    if (!checkIdleSession()) { if (!token()) window.location.replace('login.html'); return; }
+    requireAdmin();
     ['pointerdown','keydown','scroll'].forEach(event => document.addEventListener(event, () => {
+      // Background tabs may suspend timers. Expiry must precede new activity.
+      if (!checkIdleSession()) return;
       sessionStorage.setItem(activityKey, String(Date.now())); clearNotice('sessionWarning');
     }, {passive: true}));
-    setInterval(() => {
-      if (!token()) return;
-      const elapsed = Date.now() - Number(sessionStorage.getItem(activityKey));
-      if (elapsed >= timeout) logout();
-      else if (elapsed >= timeout - 60000) showNotice('sessionWarning', 'Session expires in less than one minute due to inactivity. Use the page to stay signed in.');
-    }, 10000);
+    window.addEventListener('focus', checkIdleSession);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdleSession(); });
+    setInterval(checkIdleSession, 10000);
   });
 }());

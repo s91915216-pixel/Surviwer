@@ -79,6 +79,23 @@ void main() {
       );
     },
   );
+  test(
+    'invalid server identity cannot clear the current account data',
+    () async {
+      final storage = _MemoryStorage();
+      var cleaned = 0;
+      final api = ApiClient(
+        storage,
+        onAccountSwitch: () async {
+          cleaned++;
+        },
+      );
+      await api.saveCachedUser({'id': 1});
+      await expectLater(api.saveCachedUser({}), throwsStateError);
+      expect(cleaned, 0);
+      expect((await api.readCachedUser())?['id'], 1);
+    },
+  );
   test('account switching requires explicit device data cleanup', () async {
     final storage = _MemoryStorage();
     var cleaned = 0;

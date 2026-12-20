@@ -56,6 +56,34 @@ class ShipParticularsPage extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _ParticularsCard(ship: ship),
+                    if (!ship.hasValidParticulars)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Calculation setup incomplete',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  ship.missingCalculationFields
+                                      .map((field) => '• $field')
+                                      .join('\n'),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Ask your administrator to enter verified booklet values. Then return to Select Ship and refresh. Zero is valid only when confirmed in the booklet.',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 28),
                     _ParticularsActions(ship: ship),
                   ],
@@ -201,14 +229,30 @@ class _ParticularsActions extends ConsumerWidget {
               if (points.length < 2 ||
                   !ship.hasValidParticulars ||
                   ship.id.isEmpty) {
-                if (context.mounted)
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
+                final issues = [
+                  ...ship.missingCalculationFields,
+                  if (ship.id.isEmpty) 'A server vessel ID — reselect the ship',
+                  if (points.length < 2)
+                    'At least two valid vessel hydrostatic rows',
+                ];
+                if (context.mounted) {
+                  await showDialog<void>(
+                    context: context,
+                    builder: (dialog) => AlertDialog(
+                      title: Text('${ship.name}: setup incomplete'),
+                      scrollable: true,
                       content: Text(
-                        'A valid vessel hydrostatic table and complete ship particulars are required. Contact the administrator.',
+                        'Required before calculation:\n\n${issues.map((field) => '• $field').join('\n')}\n\nAsk the administrator to update verified vessel data, then refresh Select Ship.',
                       ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialog),
+                          child: const Text('Close'),
+                        ),
+                      ],
                     ),
                   );
+                }
                 return;
               }
               ref
