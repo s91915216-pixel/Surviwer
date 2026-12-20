@@ -20,6 +20,7 @@ class SurveyDetailsPage extends ConsumerStatefulWidget {
 
 class _SurveyDetailsPageState extends ConsumerState<SurveyDetailsPage> {
   late Map<String, dynamic> survey;
+  bool _sharing = false;
   String _syncState = 'Showing cached/list data';
   @override
   void initState() {
@@ -48,6 +49,23 @@ class _SurveyDetailsPageState extends ConsumerState<SurveyDetailsPage> {
           () => _syncState =
               'Server unavailable; showing available data. Retry from the toolbar.',
         );
+    }
+  }
+
+  Future<void> _runShare(Future<void> Function() action) async {
+    if (_sharing) return;
+    setState(() => _sharing = true);
+    try {
+      await action();
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open sharing. Please try again.'),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _sharing = false);
     }
   }
 
@@ -161,31 +179,35 @@ class _SurveyDetailsPageState extends ConsumerState<SurveyDetailsPage> {
             IconButton(
               tooltip: 'Share approved PDF',
               icon: const Icon(Icons.picture_as_pdf),
-              onPressed: () async {
-                try {
-                  final bytes = await ref
-                      .read(apiClientProvider)
-                      .getBytes(
-                        '/api/v1/surveys/${Uri.encodeComponent(survey['id'].toString())}/report.pdf',
-                      );
-                  await SharePlus.instance.share(
-                    ShareParams(
-                      files: [
-                        XFile.fromData(
-                          Uint8List.fromList(bytes),
-                          mimeType: 'application/pdf',
-                          name: 'approved-survey.pdf',
-                        ),
-                      ],
-                    ),
-                  );
-                } catch (error) {
-                  if (context.mounted)
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Could not share report: $error')),
-                    );
-                }
-              },
+              onPressed: _sharing
+                  ? null
+                  : () => _runShare(() async {
+                      try {
+                        final bytes = await ref
+                            .read(apiClientProvider)
+                            .getBytes(
+                              '/api/v1/surveys/${Uri.encodeComponent(survey['id'].toString())}/report.pdf',
+                            );
+                        await SharePlus.instance.share(
+                          ShareParams(
+                            files: [
+                              XFile.fromData(
+                                Uint8List.fromList(bytes),
+                                mimeType: 'application/pdf',
+                                name: 'approved-survey.pdf',
+                              ),
+                            ],
+                          ),
+                        );
+                      } catch (error) {
+                        if (context.mounted)
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Could not share report: $error'),
+                            ),
+                          );
+                      }
+                    }),
             ),
           IconButton(
             onPressed: _refresh,
@@ -194,22 +216,24 @@ class _SurveyDetailsPageState extends ConsumerState<SurveyDetailsPage> {
           ),
           IconButton(
             tooltip: 'Copy survey data',
-            onPressed: () async {
-              final text = rows
-                  .map((row) => '${row.key}: ${row.value}')
-                  .join('\n');
-              await Clipboard.setData(ClipboardData(text: text));
-              await SharePlus.instance.share(
-                ShareParams(title: 'Survey data', text: text),
-              );
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Survey data copied for sharing.'),
-                  ),
-                );
-              }
-            },
+            onPressed: _sharing
+                ? null
+                : () => _runShare(() async {
+                    final text = rows
+                        .map((row) => '${row.key}: ${row.value}')
+                        .join('\n');
+                    await Clipboard.setData(ClipboardData(text: text));
+                    await SharePlus.instance.share(
+                      ShareParams(title: 'Survey data', text: text),
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Survey data copied for sharing.'),
+                        ),
+                      );
+                    }
+                  }),
             icon: const Icon(Icons.share_outlined),
           ),
         ],

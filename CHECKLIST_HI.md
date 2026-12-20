@@ -62,3 +62,23 @@
 Screen का नाम, survey ID, किए गए steps, expected result, actual result और screenshot लिखें। Password, OTP या bearer token screenshot में शामिल न करें।
 
 दिया गया test email reserved `example.com` domain पर है: password login की जाँच करें। Email OTP/password-reset delivery के लिए अपना वास्तविक registered mailbox उपयोग करें।
+
+
+## Latest mobile history update — infinite scrolling
+- Dashboard Recent Surveys and vessel History now load 10 surveys at a time, newest-created first.
+- Initial requests show card-shaped animated skeletons. Further batches append below existing cards with a bottom spinner.
+- Page numbers, ranges and previous/next buttons have been removed from both mobile lists.
+- Search, filters, sort and refresh restart from the first batch; stale responses are ignored.
+- Failed later batches preserve existing cards and offer a retry; duplicate survey IDs are not appended twice.
+- Survey History and Details display a readable date instead of the API timestamp.
+- Empty TEST ONLY examples intentionally contain no readings or calculated results.
+- This section supersedes the earlier numbered-page mobile checks.
+
+Validation: all 50 Flutter tests passed; GitHub web/backend/mobile checks passed; PR #2 merged as 91ee0efd3cdeb71da531232c8ecb81b57599e4a0. Railway deployment 882f29d5-d7e7-4715-bf79-1edfc9a998b2 succeeded; live API 10+10+1 sorting/validation passed and /up plus /admin/login.html returned HTTP 200. QA APK installed; normal development APK rebuilt separately.
+
+
+## Client-points recheck follow-up
+
+63 Flutter tests and 42 Laravel tests / 192 assertions passed. Browser regression passed at desktop/tablet/mobile widths, including busy-write Escape, inactivity wake-up expiry and evidence rendering. Profile picker/lifecycle/save safety, owned-photo replacement rollback/cleanup, OTP failure/status handling and API-backed native admin overview/lists were added. Native management actions open the Railway web admin; full native CRUD is not claimed. Previous synthetic device checks still do not prove real-camera/OCR recording accuracy. See REVIEW_FIX_STATUS.md for the current six blocked acceptance groups.
+
+Focused retest: tap profile photo rapidly and cancel the picker; leave Profile while loading; reject invalid email/short password; use live admin lists and web management links; keep a financial save pending and press Escape; return to an expired browser tab; inspect evidence OCR/correction/reviewer fields and a missing-media message. A timed-out write must be checked by refreshing records before retrying.

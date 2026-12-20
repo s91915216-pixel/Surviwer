@@ -18,6 +18,7 @@
   function form(title, fields, submit) {
     return new Promise(resolve => {
       const previous = document.activeElement;
+      let busy = false;
       const dialog = document.createElement('dialog');
       dialog.className = 'admin-dialog';
       const heading = document.createElement('h2');
@@ -42,10 +43,11 @@
       const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
       const save = document.createElement('button'); save.type = 'submit'; save.textContent = fields.length ? 'Save' : 'Delete permanently';
       const finish = result => { dialog.close(); dialog.remove(); previous?.focus(); resolve(result); };
-      cancel.addEventListener('click', () => finish(false));
-      dialog.addEventListener('cancel', event => { event.preventDefault(); finish(false); });
+      cancel.addEventListener('click', () => { if (!busy) finish(false); });
+      dialog.addEventListener('cancel', event => { event.preventDefault(); if (!busy) finish(false); });
       form.addEventListener('submit', async event => {
         event.preventDefault();
+        if (busy) return;
         const values = {};
         Object.values(fieldErrors).forEach(label => { label.textContent = ''; });
         for (const [key, input] of Object.entries(inputs)) {
@@ -55,13 +57,15 @@
           }
           values[key] = input.type === 'number' ? Number(input.value) : input.value;
         }
+        busy = true;
+        dialog.setAttribute('aria-busy', 'true');
         save.disabled = cancel.disabled = true;
         try { if (submit) await submit(values); finish(true); }
         catch (failure) {
           error.textContent = failure.message || 'Unable to save. Please retry.';
           Object.entries(failure.errors || {}).forEach(([key, messages]) => { if (fieldErrors[key]) fieldErrors[key].textContent = messages.join(', '); });
         }
-        finally { save.disabled = cancel.disabled = false; }
+        finally { busy = false; dialog.removeAttribute('aria-busy'); save.disabled = cancel.disabled = false; }
       });
       form.append(error, cancel, save); dialog.append(heading, form); document.body.append(dialog);
       dialog.showModal(); (Object.values(inputs)[0] || cancel).focus();

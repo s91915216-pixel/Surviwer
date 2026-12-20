@@ -176,7 +176,27 @@
       }
       if (!media) media = '<div class="evidence-placeholder">Media missing or unavailable</div>';
       const evidenceLabel = videoPath ? (imagePath ? 'Photo + video evidence' : 'Video evidence') : (imagePath ? 'Photo evidence' : 'OCR only');
-      return '<article class="evidence-card">' + media + '<div class="evidence-card-body"><strong>' + escapeHtml(observation.station) + '</strong><br>Reading: ' + escapeHtml(number(observation.suggested_reading_m, 3)) + ' m<br>Confidence: ' + (Number(observation.confidence) > 0 ? escapeHtml(number(observation.confidence, 1)) + '%' : 'Uncalibrated — verify mark') + '<br>' + escapeHtml(evidenceLabel) + '<br>Final reading: ' + escapeHtml(number(readings(record)[observation.station], 3)) + ' m<br>Captured: ' + escapeHtml(observation.captured_at || 'Not recorded') + '<br>Verifier: ' + escapeHtml((observation.reviews || []).map(r => r.reviewer_id || r.created_by || 'Recorded review').join(', ') || 'Not recorded') + (Number(observation.confidence) < 80 ? '<br><strong>Low confidence — review required</strong>' : '') + '</div></article>';
+      const confidence = Number(observation.confidence);
+      const hasConfidence = observation.confidence != null && observation.confidence !== '' && Number.isFinite(confidence);
+      const audit = [
+        ['OCR suggestion', number(observation.suggested_reading_m, 3) + ' m'],
+        ['Final reading', number(readings(record)[observation.station], 3) + ' m'],
+        ['Confidence', hasConfidence ? number(confidence, 1) + '%' : 'Unavailable — verify mark'],
+        ['Source / model', (observation.source || 'Not recorded') + ' / ' + (observation.model_version || 'Not recorded')],
+        ['Raw OCR', observation.raw_ocr_text || 'Not recorded'],
+        ['Captured', observation.captured_at || 'Not recorded'],
+      ];
+      (observation.reviews || []).forEach(function (review) {
+        audit.push(['Review', (review.action || 'Not recorded') + ' • ' + number(review.reviewed_reading_m, 3) + ' m']);
+        audit.push(['Correction reason', review.correction_reason || 'Not recorded']);
+        audit.push(['Verifier', review.reviewer?.name || review.reviewer_id || review.created_by || 'Not recorded']);
+        audit.push(['Reviewed', review.reviewed_at || 'Not recorded']);
+      });
+      if (!(observation.reviews || []).length) audit.push(['Verifier', 'Not recorded']);
+      return '<article class="evidence-card">' + media + '<div class="evidence-card-body"><strong>' + escapeHtml(observation.station) + '</strong><br>' + escapeHtml(evidenceLabel)
+        + audit.map(field => '<div>' + escapeHtml(field[0]) + ': ' + escapeHtml(field[1]) + '</div>').join('')
+        + (!hasConfidence || confidence < 80 ? '<strong>Low or unavailable confidence — review required</strong>' : '')
+        + '</div></article>';
     }).join('');
   }
 

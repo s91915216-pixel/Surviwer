@@ -81,6 +81,10 @@ class ApiClient {
   Future<String?> readAccessToken() => _secureStorage.read(_accessTokenKey);
 
   Future<void> saveCachedUser(Map<String, dynamic> user) async {
+    final id = user['id'];
+    if (id == null || id.toString().trim().isEmpty) {
+      throw StateError('The server returned an invalid account identity.');
+    }
     final owner = await _secureStorage.read('local_data_owner');
     if (owner != null && owner != user['id'].toString()) {
       if (onAccountSwitch == null)
