@@ -1,3 +1,4 @@
+import '../widgets/survey_history_skeleton.dart';
 import 'package:dio/dio.dart' show CancelToken;
 import 'dart:async';
 import 'dart:convert';
@@ -33,7 +34,30 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   static const _pageSize = 10;
   int _currentPage = 1;
   int _lastPage = 1;
-  int _totalSurveys = 0;
+  bool _loadingMore = false;
+  bool _loadMoreFailed = false;
+  bool _usingOfflineHistory = false;
+  final _scrollController = ScrollController();
+
+  void _onScroll() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 200 &&
+        !_isLoading &&
+        !_loadingMore &&
+        !_loadMoreFailed &&
+        _currentPage < _lastPage) {
+      _loadRecentSurveys(page: _currentPage + 1, syncFirst: false);
+    }
+  }
+
+  List<_RecentSurvey> _mergeHistory(List<_RecentSurvey> next, bool append) {
+    final records = <String, _RecentSurvey>{};
+    for (final record in [if (append) ..._recentSurveys, ...next]) {
+      records[record.data['id'].toString()] = record;
+    }
+    return records.values.toList();
+  }
+
   String? _historyNotice;
   String _savedDraftSummary(String raw) {
     try {
@@ -53,6 +77,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   int _requestVersion = 0;
   @override
   void dispose() {
+    _scrollController.dispose();
     _searchDebounce?.cancel();
     _requestToken?.cancel();
     _requestVersion++;
@@ -62,6 +87,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _loadUser();
     _loadRecentSurveys();
   }
@@ -157,6 +183,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   }
 
   Future<void> _loadRecentSurveys({int page = 1, bool syncFirst = true}) async {
+    final append = page > 1;
+    if (append && (_isLoading || _loadingMore || page > _lastPage)) return;
     final version = ++_requestVersion;
     final search = _searchQuery.trim();
     final ascending = _sortAscending;
@@ -164,9 +192,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     final requestToken = CancelToken();
     _requestToken = requestToken;
     setState(() {
-      _isLoading = true;
-      _historyNotice = null;
+      _isLoading = !append;
+      _loadingMore = append;
+      _loadMoreFailed = false;
+      if (!append) _historyNotice = null;
     });
+    if (!append && _scrollController.hasClients) _scrollController.jumpTo(0);
     try {
       if (syncFirst) {
         await ref.read(activeSurveyProvider.notifier).syncPendingSurveys();
@@ -174,6 +205,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     } catch (_) {}
     if (!mounted || version != _requestVersion) return;
     try {
+      if (append && _usingOfflineHistory)
+        throw StateError('Continue local history');
       final api = ref.read(apiClientProvider);
       final res = await api.get<Map<String, dynamic>>(
         '/api/v1/surveys',
@@ -203,21 +236,13 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       }).toList();
 
       final lastPage = (res.data?['last_page'] as num?)?.toInt() ?? 1;
-      if (mounted &&
-          version == _requestVersion &&
-          page > lastPage &&
-          lastPage >= 1) {
-        await _loadRecentSurveys(page: lastPage, syncFirst: false);
-        return;
-      }
-
       if (mounted && version == _requestVersion) {
         setState(() {
-          _recentSurveys = mapped;
+          _recentSurveys = _mergeHistory(mapped, append);
           _currentPage = (res.data?['current_page'] as num?)?.toInt() ?? page;
           _lastPage = lastPage < 1 ? 1 : lastPage;
-          _totalSurveys =
-              (res.data?['total'] as num?)?.toInt() ?? mapped.length;
+          _usingOfflineHistory = false;
+          _loadingMore = false;
           _isLoading = false;
         });
       }
@@ -232,6 +257,13 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         await ref.read(apiClientProvider).clearCachedUser();
         if (mounted && version == _requestVersion)
           context.goNamed(RouteNames.home);
+        return;
+      }
+      if (append && !_usingOfflineHistory) {
+        setState(() {
+          _loadingMore = false;
+          _loadMoreFailed = true;
+        });
         return;
       }
       try {
@@ -304,10 +336,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             .toList();
         if (mounted && version == _requestVersion) {
           setState(() {
-            _recentSurveys = mapped;
+            _recentSurveys = _mergeHistory(mapped, append);
             _currentPage = localPage;
             _lastPage = lastPage;
-            _totalSurveys = matching.length;
+            _usingOfflineHistory = true;
+            _loadingMore = false;
             _historyNotice =
                 'Server unavailable. Showing saved surveys on this device.';
             _isLoading = false;
@@ -317,6 +350,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         if (mounted && version == _requestVersion)
           setState(() {
             _isLoading = false;
+            _loadingMore = false;
+            _loadMoreFailed = append;
             _historyNotice =
                 'Could not load surveys. Check your connection and refresh.';
           });
@@ -426,6 +461,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             return RefreshIndicator(
               onRefresh: _loadRecentSurveys,
               child: SingleChildScrollView(
+                controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
                   horizontalPadding,
@@ -480,7 +516,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       ),
                     TextField(
                       onChanged: (value) {
-                        setState(() => _searchQuery = value);
+                        setState(() {
+                          _searchQuery = value;
+                          _isLoading = true;
+                          _loadingMore = false;
+                        });
                         _requestVersion++;
                         _requestToken?.cancel();
                         _searchDebounce?.cancel();
@@ -576,14 +616,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                         ),
                       ),
                     if (_isLoading)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(20),
-                          child: CircularProgressIndicator(
-                            semanticsLabel: 'Loading surveys',
-                          ),
-                        ),
-                      )
+                      const SurveyHistorySkeleton()
                     else if (_recentSurveys.isEmpty)
                       Container(
                         width: double.infinity,
@@ -618,36 +651,27 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                           ),
                         ),
                       ),
-                    if (_totalSurveys > 0)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${(_currentPage - 1) * _pageSize + 1}–${(_currentPage - 1) * _pageSize + _recentSurveys.length} of $_totalSurveys',
-                            ),
+                    if (_loadingMore)
+                      const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            semanticsLabel: 'Loading more surveys',
                           ),
-                          IconButton(
-                            tooltip: 'Previous 10 surveys',
-                            onPressed: _isLoading || _currentPage <= 1
-                                ? null
-                                : () => _loadRecentSurveys(
-                                    page: _currentPage - 1,
-                                    syncFirst: false,
-                                  ),
-                            icon: const Icon(Icons.chevron_left),
+                        ),
+                      ),
+                    if (_loadMoreFailed)
+                      Center(
+                        child: TextButton.icon(
+                          onPressed: () => _loadRecentSurveys(
+                            page: _currentPage + 1,
+                            syncFirst: false,
                           ),
-                          Text('$_currentPage / $_lastPage'),
-                          IconButton(
-                            tooltip: 'Next 10 surveys',
-                            onPressed: _isLoading || _currentPage >= _lastPage
-                                ? null
-                                : () => _loadRecentSurveys(
-                                    page: _currentPage + 1,
-                                    syncFirst: false,
-                                  ),
-                            icon: const Icon(Icons.chevron_right),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text(
+                            'Could not load more. Tap to retry',
                           ),
-                        ],
+                        ),
                       ),
                   ],
                 ),
