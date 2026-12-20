@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
@@ -290,7 +291,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   keyboardType: TextInputType.phone,
                 ),
                 _field('Profile description', _description, maxLines: 3),
-                OutlinedButton.icon(
+                AsyncOutlinedButton.icon(
                   onPressed: _saving || _uploadingPhoto ? null : _changeShip,
                   icon: const Icon(Icons.directions_boat_outlined),
                   label: Text(
@@ -314,7 +315,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 const SizedBox(height: 12),
                 SizedBox(
                   height: 52,
-                  child: FilledButton(
+                  child: AsyncFilledButton(
                     onPressed: _saving || _uploadingPhoto ? null : _save,
                     child: _saving
                         ? const CircularProgressIndicator(color: Colors.white)
@@ -322,7 +323,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                OutlinedButton.icon(
+                AsyncOutlinedButton.icon(
                   onPressed: _saving || _uploadingPhoto ? null : _deleteAccount,
                   icon: const Icon(Icons.delete_outline, color: Colors.red),
                   label: const Text(
@@ -330,7 +331,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     style: TextStyle(color: Colors.red),
                   ),
                 ),
-                TextButton(
+                AsyncTextButton(
                   onPressed: () => context.push('/privacy'),
                   child: const Text('Privacy and evidence storage'),
                 ),
@@ -363,11 +364,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           ],
         ),
         actions: [
-          TextButton(
+          AsyncTextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          AsyncFilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
           ),

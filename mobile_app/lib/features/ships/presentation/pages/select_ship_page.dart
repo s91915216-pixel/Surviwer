@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -39,42 +40,61 @@ class _SelectShipPageState extends ConsumerState<SelectShipPage> {
     setState(() => _isLoading = true);
     try {
       final api = ref.read(apiClientProvider);
-      final res = await api.get<Map<String, dynamic>>(
-        '/api/v1/vessels',
-        queryParameters: {'per_page': 100},
-      );
-      final rawList = (res.data?['data'] as List<dynamic>?) ?? [];
+      final rawList = <Map<String, dynamic>>[];
+      var page = 1;
+      while (true) {
+        final res = await api.get<Map<String, dynamic>>(
+          '/api/v1/vessels',
+          queryParameters: {'per_page': 100, 'page': page},
+        );
+        final rows = res.data?['data'];
+        if (rows is! List ||
+            rows.any(
+              (row) => row is! Map<String, dynamic> || row['id'] == null,
+            )) {
+          throw StateError('Invalid vessel list');
+        }
+        rawList.addAll(rows.cast<Map<String, dynamic>>());
+        if (page >= ((res.data?['last_page'] as num?)?.toInt() ?? 1)) break;
+        page++;
+      }
       final loaded = rawList
           .whereType<Map<String, dynamic>>()
           .map(Ship.fromJson)
           .toList();
 
       final db = ref.read(appDatabaseProvider);
-      for (final item in rawList.whereType<Map<String, dynamic>>()) {
-        final id = (item['id'] ?? '').toString();
-        if (id.isEmpty) continue;
-        await db
-            .into(db.shipParticulars)
-            .insertOnConflictUpdate(
-              ShipParticularsCompanion.insert(
-                id: 'vessel-profile:$id',
-                shipId: id,
-                payloadJson: jsonEncode(item),
-                updatedAt: DateTime.now().toUtc(),
-              ),
-            );
-        await db
-            .into(db.ships)
-            .insertOnConflictUpdate(
-              ShipsCompanion.insert(
-                id: id,
-                name: (item['name'] ?? '').toString(),
-                imoNumber: Value((item['imo_number'] ?? '').toString()),
-                updatedAt: DateTime.now().toUtc(),
-              ),
-            );
-      }
-
+      await db.transaction(() async {
+        final ids = rawList.map((item) => item['id'].toString()).toList();
+        await (db.delete(
+          db.shipParticulars,
+        )..where((row) => row.shipId.isNotIn(ids))).go();
+        await db.delete(db.ships).go();
+        for (final item in rawList) {
+          final id = (item['id'] ?? '').toString();
+          if (id.isEmpty) continue;
+          await db
+              .into(db.shipParticulars)
+              .insertOnConflictUpdate(
+                ShipParticularsCompanion.insert(
+                  id: 'vessel-profile:$id',
+                  shipId: id,
+                  payloadJson: jsonEncode(item),
+                  updatedAt: DateTime.now().toUtc(),
+                ),
+              );
+          await db
+              .into(db.ships)
+              .insertOnConflictUpdate(
+                ShipsCompanion.insert(
+                  id: id,
+                  name: (item['name'] ?? '').toString(),
+                  imoNumber: Value((item['imo_number'] ?? '').toString()),
+                  updatedAt: DateTime.now().toUtc(),
+                ),
+              );
+        }
+      });
       if (mounted) {
         setState(() {
           _ships = loaded;
@@ -141,13 +161,13 @@ class _SelectShipPageState extends ConsumerState<SelectShipPage> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_rounded, size: 24),
           tooltip: 'Back',
         ),
         actions: [
-          IconButton(
+          AsyncIconButton(
             onPressed: _loadShips,
             icon: const Icon(Icons.refresh_rounded, size: 22),
             tooltip: 'Refresh Ships',

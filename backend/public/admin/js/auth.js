@@ -215,7 +215,7 @@
     }
   }
 
-  window.VesselSurveyAuth = { apiBase, setApiBase, adminLogin, clearNotice, logout, request, requestAll, setConnectionStatus, showNotice, token };
+  window.VesselSurveyAuth = { fetchWithTimeout, apiBase, setApiBase, adminLogin, clearNotice, logout, request, requestAll, setConnectionStatus, showNotice, token };
   document.addEventListener('DOMContentLoaded', function () {
     if (onLoginPage()) return;
     const timeout = Math.max(2, Number(window.VESSEL_ADMIN_IDLE_MINUTES) || 30) * 60000;

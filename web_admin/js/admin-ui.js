@@ -1,4 +1,21 @@
 (function () {
+  const pendingButtons = new WeakSet();
+  function setBusy(button, busy) {
+    if (!button) return;
+    if (busy) button.style.setProperty('--api-spinner-color', getComputedStyle(button).color);
+    button.classList.toggle('is-api-busy', busy);
+    if (busy) button.setAttribute('aria-busy', 'true');
+    else { button.removeAttribute('aria-busy'); button.style.removeProperty('--api-spinner-color'); }
+  }
+  async function withBusy(button, task) {
+    if (!button) return task();
+    if (pendingButtons.has(button)) return;
+    const disabled = button.disabled;
+    pendingButtons.add(button); button.disabled = true; setBusy(button, true);
+    try { return await task(); }
+    finally { pendingButtons.delete(button); setBusy(button, false); button.disabled = disabled; }
+  }
+
   function notify(message) {
     let node = document.getElementById('adminFeedback');
     if (!node) {
@@ -59,19 +76,20 @@
         }
         busy = true;
         dialog.setAttribute('aria-busy', 'true');
+        setBusy(save, true);
         save.disabled = cancel.disabled = true;
         try { if (submit) await submit(values); finish(true); }
         catch (failure) {
           error.textContent = failure.message || 'Unable to save. Please retry.';
           Object.entries(failure.errors || {}).forEach(([key, messages]) => { if (fieldErrors[key]) fieldErrors[key].textContent = messages.join(', '); });
         }
-        finally { busy = false; dialog.removeAttribute('aria-busy'); save.disabled = cancel.disabled = false; }
+        finally { busy = false; setBusy(save, false); dialog.removeAttribute('aria-busy'); save.disabled = cancel.disabled = false; }
       });
       form.append(error, cancel, save); dialog.append(heading, form); document.body.append(dialog);
       dialog.showModal(); (Object.values(inputs)[0] || cancel).focus();
     });
   }
-  window.AdminUI = { notify, form, confirm: message => form(message + ' This action is recorded in the audit log. Continue?', []) };
+  window.AdminUI = { notify, form, setBusy, withBusy, confirm: message => form(message + ' This action is recorded in the audit log. Continue?', []) };
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('svg:not([aria-label])').forEach(svg => svg.setAttribute('aria-hidden', 'true'));
     document.querySelectorAll('table').forEach(table => {

@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -36,7 +37,7 @@ class ShipParticularsPage extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_rounded, size: 24),
           tooltip: 'Back',
@@ -201,7 +202,7 @@ class _ParticularsActions extends ConsumerWidget {
                       : '${points.length} hydrostatic points are available for calculation.',
                 ),
                 actions: [
-                  TextButton(
+                  AsyncTextButton(
                     onPressed: () => Navigator.pop(dialogContext),
                     child: const Text('Close'),
                   ),
@@ -223,7 +224,7 @@ class _ParticularsActions extends ConsumerWidget {
         SizedBox(
           height: 52,
           width: double.infinity,
-          child: FilledButton(
+          child: AsyncFilledButton(
             onPressed: () async {
               final points = await _loadHydrostaticPoints(ref, ship);
               if (points.length < 2 ||
@@ -245,7 +246,7 @@ class _ParticularsActions extends ConsumerWidget {
                         'Required before calculation:\n\n${issues.map((field) => '• $field').join('\n')}\n\nAsk the administrator to update verified vessel data, then refresh Select Ship.',
                       ),
                       actions: [
-                        TextButton(
+                        AsyncTextButton(
                           onPressed: () => Navigator.pop(dialog),
                           child: const Text('Close'),
                         ),
@@ -452,14 +453,14 @@ class _OutlineActionButton extends StatelessWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onPressed;
+  final AsyncActionCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       height: 50,
       width: double.infinity,
-      child: OutlinedButton.icon(
+      child: AsyncOutlinedButton.icon(
         onPressed: onPressed,
         icon: Icon(icon, size: 20),
         label: Text(

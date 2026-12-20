@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -175,7 +176,7 @@ class _NewSurveyPageState extends ConsumerState<NewSurveyPage> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_rounded, size: 24),
           tooltip: 'Back',
@@ -406,7 +407,7 @@ class _NewSurveyPageState extends ConsumerState<NewSurveyPage> {
                 SizedBox(
                   height: 52,
                   width: double.infinity,
-                  child: FilledButton(
+                  child: AsyncFilledButton(
                     onPressed: _savingDetails ? null : _startCapture,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.referenceActionBlue,
@@ -478,7 +479,7 @@ class _NewSurveyPageState extends ConsumerState<NewSurveyPage> {
               ),
             ),
             actions: [
-              TextButton(
+              AsyncTextButton(
                 onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('Cancel'),
               ),

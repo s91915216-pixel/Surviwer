@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -136,7 +137,7 @@ class _DetectedReadingPageState extends ConsumerState<DetectedReadingPage> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => Navigator.of(context).pop(false),
           icon: const Icon(Icons.arrow_back_rounded, size: 24),
           tooltip: 'Back',
@@ -396,7 +397,7 @@ class _DetectedReadingPageState extends ConsumerState<DetectedReadingPage> {
                 SizedBox(
                   height: 52,
                   width: double.infinity,
-                  child: FilledButton(
+                  child: AsyncFilledButton(
                     onPressed: _isSaving ? null : _confirmReading,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.referenceActionBlue,

@@ -396,7 +396,7 @@
       };
 
       const btn = document.getElementById('saveShipBtn');
-      btn.disabled = true;
+      btn.disabled = true; AdminUI.setBusy(btn, true);
       try {
         if (editingVesselId) {
           await window.VesselSurveyAuth.request('/api/v1/vessels/' + encodeURIComponent(editingVesselId), {
@@ -414,11 +414,12 @@
       } catch (err) {
         AdminUI.notify(err.message || 'Could not save vessel.');
       } finally {
-        btn.disabled = false;
+        AdminUI.setBusy(btn, false); btn.disabled = false;
       }
     }
 
-    async function deleteShip(id, name) {
+    async function deleteShip(id, name, button) {
+      return AdminUI.withBusy(button, async () => {
       if (!await AdminUI.confirm('Delete vessel "' + name + '"?')) return;
       try {
         await window.VesselSurveyAuth.request('/api/v1/vessels/' + encodeURIComponent(id), {
@@ -429,6 +430,7 @@
       } catch (err) {
         AdminUI.notify(err.message || 'Could not delete vessel.');
       }
+      });
     }
 
     let fleetStatus = 'all';
@@ -455,7 +457,7 @@
       const vessel = vesselsCache.find(function (item) { return String(item.id) === button.dataset.vesselId; });
       if (!vessel) return;
       if (button.dataset.vesselAction === 'edit') editShip(vessel.id);
-      if (button.dataset.vesselAction === 'delete') deleteShip(vessel.id, vessel.name || '');
+      if (button.dataset.vesselAction === 'delete') deleteShip(vessel.id, vessel.name || '', button);
     });
 
     window.addEventListener('vessel-admin-ready', loadVessels);

@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,13 +30,13 @@ class SurveySuccessPage extends ConsumerWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => context.goNamed(RouteNames.dashboard),
           icon: const Icon(Icons.arrow_back_rounded, size: 24),
           tooltip: 'Back',
         ),
         actions: [
-          IconButton(
+          AsyncIconButton(
             onPressed: () async {
               try {
                 await ref.read(activeSurveyProvider.notifier).submitSurvey();
@@ -141,7 +142,7 @@ class SurveySuccessPage extends ConsumerWidget {
                               ],
                             ),
                             const SizedBox(width: 10),
-                            IconButton(
+                            AsyncIconButton(
                               onPressed: () {
                                 Clipboard.setData(
                                   ClipboardData(text: survey.surveyId),
@@ -191,7 +192,7 @@ class SurveySuccessPage extends ConsumerWidget {
                 SizedBox(
                   height: 52,
                   width: double.infinity,
-                  child: FilledButton.icon(
+                  child: AsyncFilledButton.icon(
                     onPressed: () => context.pushNamed(RouteNames.surveyReport),
                     icon: const Icon(Icons.description_outlined, size: 20),
                     label: const Text(

@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -54,7 +55,7 @@ class CalculationResultPage extends ConsumerWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_rounded, size: 24),
           tooltip: 'Back',
@@ -139,7 +140,7 @@ class CalculationResultPage extends ConsumerWidget {
                 SizedBox(
                   height: 52,
                   width: double.infinity,
-                  child: OutlinedButton.icon(
+                  child: AsyncOutlinedButton.icon(
                     onPressed: () => _showCalculationSheet(context, survey),
                     icon: const Icon(Icons.description_outlined, size: 22),
                     label: const Text(
@@ -167,7 +168,7 @@ class CalculationResultPage extends ConsumerWidget {
                 SizedBox(
                   height: 52,
                   width: double.infinity,
-                  child: FilledButton(
+                  child: AsyncFilledButton(
                     onPressed: () {
                       context.pushNamed(RouteNames.surveySummary);
                     },
@@ -272,7 +273,7 @@ class CalculationResultPage extends ConsumerWidget {
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: AsyncFilledButton(
                   onPressed: () => Navigator.pop(ctx),
                   child: const Text('Close'),
                 ),

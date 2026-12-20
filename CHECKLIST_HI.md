@@ -85,3 +85,12 @@ Focused retest: tap profile photo rapidly and cancel the picker; leave Profile w
 
 
 Vessel setup message follow-up: live MV Ocean Star has 29 hydrostatic rows, LBP 222 m, LBM 220 m and lightship 7100 MT, but all three draft-mark offsets are null. LOA/breadth/maximum-draft display fields are also null. Required missing calculation fields are now listed on the ship screen and in the Proceed dialog; table absence is no longer implied when its rows are valid. Two focused model regressions verify missing versus explicitly supplied zero offsets. No master-data values were changed.
+
+
+## Approved dataset reset and per-button request progress
+
+User explicitly approved removing every Railway server ship, hydrostatic table, survey (including archived), reading and survey evidence while retaining users. The operator-only reset command requires the exact confirmation phrase and a matching fresh backup checksum. A protected export includes archived rows, vessel assignments and all survey-evidence files; credentials/tokens/profile photos are excluded and preserved. Changed data aborts reset. Repeating the same completed reset cannot remove newly created records. Evidence cleanup validates backed-up file content and is limited to the captured survey-evidence paths. Execution/live verification is recorded separately; code presence does not mean a reset has run.
+
+API buttons now use shared in-button progress, reject repeated taps and restore on success/failure/disposal. Mobile coverage includes 20 screens/widgets and dashboard action tiles. Web coverage includes auth/reset, vessel/member save/delete, financial/recalculation dialogs, approval, PDF, CSV upload and refresh. Authoritative full vessel refresh clears deleted master-data cache while genuine offline fallback retains it.
+
+Local validation: 71 Flutter suite tests plus two focused vessel-cache tests passed; Laravel 47 tests / 222 assertions passed; browser progress/validation/expiry/evidence/layout checks passed at three widths. The final connected-device run follows reset and reseeding with clearly labeled synthetic QA data. Real vessel measurements are not invented.

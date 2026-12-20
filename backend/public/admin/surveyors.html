@@ -331,7 +331,7 @@
       if (password) payload.password = password;
 
       const btn = document.getElementById('saveSurveyorBtn');
-      btn.disabled = true;
+      btn.disabled = true; AdminUI.setBusy(btn, true);
       try {
         if (editingUserId) {
           await window.VesselSurveyAuth.request('/api/v1/admin/users/' + editingUserId, {
@@ -349,11 +349,12 @@
       } catch (err) {
         AdminUI.notify(err.message || 'Could not save user.');
       } finally {
-        btn.disabled = false;
+        AdminUI.setBusy(btn, false); btn.disabled = false;
       }
     }
 
-    async function deleteSurveyor(id, name) {
+    async function deleteSurveyor(id, name, button) {
+      return AdminUI.withBusy(button, async () => {
       const me = JSON.parse(sessionStorage.getItem('vessel_draft_admin_user') || '{}');
       if (String(me.id) === String(id)) { AdminUI.notify('You cannot delete your signed-in account.'); return; }
       if (!await AdminUI.confirm('Delete user "' + name + '"?')) return;
@@ -366,6 +367,7 @@
       } catch (err) {
         AdminUI.notify(err.message || 'Could not delete user.');
       }
+      });
     }
 
     function filterSurveyors() {
@@ -467,7 +469,7 @@
       const user = usersCache.find(function (item) { return String(item.id) === button.dataset.userId; });
       if (!user) return;
       if (button.dataset.userAction === 'edit') editSurveyor(user.id);
-      if (button.dataset.userAction === 'delete') deleteSurveyor(user.id, user.name || '');
+      if (button.dataset.userAction === 'delete') deleteSurveyor(user.id, user.name || '', button);
     });
 
     window.addEventListener('vessel-admin-ready', function () {

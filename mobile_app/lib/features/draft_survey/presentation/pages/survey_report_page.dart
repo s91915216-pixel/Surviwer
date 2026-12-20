@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'dart:typed_data';
 import '../../../../core/network/api_client.dart';
 import 'dart:io';
@@ -45,13 +46,13 @@ class SurveyReportPage extends ConsumerWidget {
           ),
         ),
         actions: [
-          IconButton(
+          AsyncIconButton(
             tooltip: 'Share PDF report',
             onPressed: () => _sharePdf(context, ref, survey),
             icon: const Icon(Icons.share_outlined),
           ),
         ],
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_rounded, size: 24),
           tooltip: 'Back',

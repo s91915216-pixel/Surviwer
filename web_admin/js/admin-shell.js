@@ -187,14 +187,14 @@
     });
     refreshButton.addEventListener('click', function () {
       const tasks = [];
-      refreshButton.disabled = true;
+      refreshButton.disabled = true; window.AdminUI?.setBusy(refreshButton, true);
       status.textContent = 'Refreshing…';
       window.dispatchEvent(new CustomEvent('vessel-admin-refresh', {
         detail: { waitUntil: function (task) { tasks.push(Promise.resolve(task)); } },
       }));
       if (!tasks.length) {
         status.textContent = 'No data refresh handlers are available.';
-        refreshButton.disabled = false;
+        window.AdminUI?.setBusy(refreshButton, false); refreshButton.disabled = false;
         return;
       }
       Promise.all(tasks.map(function (task) {
@@ -205,7 +205,7 @@
           ? 'Updated just now'
           : complete + ' of ' + results.length + ' data sources refreshed';
       }).finally(function () {
-        refreshButton.disabled = false;
+        window.AdminUI?.setBusy(refreshButton, false); refreshButton.disabled = false;
       });
     });
   }

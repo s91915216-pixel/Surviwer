@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import 'dart:async';
 import '../../domain/services/draft_stability.dart';
 import '../../../../app/config/app_config.dart';
@@ -326,7 +327,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
         backgroundColor: AppColors.primaryNavy,
         foregroundColor: Colors.white,
         title: Text('Capture Drafts • ${widget.stationCode}'),
-        leading: IconButton(
+        leading: AsyncIconButton(
           onPressed: () => context.pop(false),
           icon: const Icon(Icons.close),
         ),
@@ -425,7 +426,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
                     ),
                   ),
                   if (!previewReady && !_isInitializing)
-                    TextButton(
+                    AsyncTextButton(
                       onPressed: _initializeCamera,
                       child: const Text('Retry camera'),
                     ),
@@ -433,7 +434,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
                   SizedBox(
                     width: double.infinity,
                     height: 52,
-                    child: FilledButton.icon(
+                    child: AsyncFilledButton.icon(
                       onPressed:
                           !_isInitializing &&
                               previewReady &&

@@ -1,3 +1,4 @@
+import 'package:surviwer/core/widgets/async_action_button.dart';
 import '../widgets/survey_history_skeleton.dart';
 import '../../../../core/errors/app_exception.dart';
 import 'package:dio/dio.dart' show CancelToken;
@@ -238,8 +239,8 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
         foregroundColor: Colors.white,
         title: Text('${widget.vesselName} History'),
         actions: [
-          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
-          IconButton(
+          AsyncIconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+          AsyncIconButton(
             onPressed: () {
               setState(() => _ascending = !_ascending);
               _load();
@@ -311,7 +312,7 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
                           _load();
                         },
                 ),
-                TextButton(
+                AsyncTextButton(
                   onPressed: () async {
                     final selected = await showDateRangePicker(
                       context: context,
@@ -331,7 +332,7 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
                   ),
                 ),
                 if (_dateRange != null)
-                  TextButton(
+                  AsyncTextButton(
                     onPressed: () {
                       setState(() => _dateRange = null);
                       _load();
@@ -381,7 +382,7 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
               ),
             if (_loadMoreFailed)
               Center(
-                child: TextButton.icon(
+                child: AsyncTextButton.icon(
                   onPressed: () => _load(page: _page + 1),
                   icon: const Icon(Icons.refresh),
                   label: const Text('Could not load more. Tap to retry'),
