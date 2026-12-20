@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'id', 'vessel_id', 'created_by', 'status', 'survey_date', 'port',
     'survey_type', 'bl_cargo_mt', 'shore_scale_cargo_mt', 'remarks',
     'payload', 'calculation_results', 'calculation_version', 'submitted_at',
-    'reviewed_at', 'reviewed_by',
+    'reviewed_at', 'reviewed_by', 'approved_report',
 ])]
 class SurveyRecord extends Model
 {
@@ -21,6 +21,7 @@ class SurveyRecord extends Model
     public $incrementing = false;
 
     protected $keyType = 'string';
+    protected $hidden = ['approved_report'];
 
     protected function casts(): array
     {
@@ -32,6 +33,7 @@ class SurveyRecord extends Model
             'calculation_results' => 'array',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
+            'approved_report' => 'array',
         ];
     }
 

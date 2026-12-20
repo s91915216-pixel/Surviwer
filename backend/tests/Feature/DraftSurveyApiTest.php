@@ -405,6 +405,9 @@ class DraftSurveyApiTest extends TestCase
 
         $admin = User::factory()->create(['role' => 'admin']);
         $adminToken = $admin->createToken('admin-web', ['admin'])->plainTextToken;
+        // This test changes identities in one application instance. FPM starts
+        // a fresh guard for each real request; reset the cached test guard too.
+        $this->app['auth']->forgetGuards();
         $response = $this->withToken($adminToken)->getJson('/api/v1/admin/users')->assertOk();
         $memberRow = collect($response->json('users'))->firstWhere('id', $member->id);
 
@@ -466,7 +469,7 @@ class DraftSurveyApiTest extends TestCase
         );
     }
 
-    public function test_survey_history_is_visible_to_another_active_surveyor_but_mutations_are_scoped(): void
+    public function test_survey_history_is_shared_by_assignment_but_mutations_are_scoped(): void
     {
         $owner = User::factory()->create(['role' => 'surveyor']);
         $viewer = User::factory()->create(['role' => 'surveyor']);
@@ -479,6 +482,7 @@ class DraftSurveyApiTest extends TestCase
             'port' => 'Mumbai Port',
             'status' => 'submitted',
         ]);
+        $viewer->update(['default_vessel_id' => $vessel->id]);
         $token = $viewer->createToken('history')->plainTextToken;
 
         $this->withToken($token)->getJson('/api/v1/surveys?vessel_id='.$vessel->id)

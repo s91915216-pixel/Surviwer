@@ -1,0 +1,33 @@
+:focus-visible { outline: 3px solid #1575d1; outline-offset: 3px; }
+.admin-dialog { border: 0; border-radius: 12px; width: min(90vw, 480px); padding: 24px; color: #102a43; }
+.admin-dialog::backdrop { background: #102a4399; }
+.admin-dialog label { display: block; margin: 16px 0; }
+.admin-dialog input { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px; }
+.admin-dialog button, .admin-feedback button { margin: 6px; padding: 8px 14px; cursor: pointer; }
+.admin-dialog [role=alert] { color: #b91c1c; white-space: pre-line; }
+.admin-feedback { position: fixed; z-index: 10000; bottom: 16px; right: 16px; max-width: min(520px, 90vw); padding: 16px; background: #fff; color: #102a43; border: 2px solid #1575d1; box-shadow: 0 4px 24px #0003; }
+.admin-table-scroll { max-width: 100%; overflow-x: auto; }
+.survey-item[role=button] { cursor: pointer; }
+.member-filters { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; order: 3; }
+.member-filters select { flex: 1 1 140px; padding: 8px; min-width: 0; }
+.toolbar-row { flex-wrap: wrap; }
+.search-input-box { max-width: 100%; min-width: 0; }
+.filter-pills-row { flex-wrap: wrap; }
+@media(max-width:768px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .kpi-card { min-width: 0; padding: 14px; gap: 8px; }
+  .kpi-icon-box { flex-shrink: 0; width: 32px; height: 32px; }
+  .top-header { height: auto; min-height: 64px; flex-wrap: wrap; padding: 12px 16px; gap: 8px; }
+  .content-area { padding: 16px; }
+  .table-header-toolbar, .search-filter-bar, .filter-bar, .toolbar { flex-wrap: wrap; gap: 8px; }
+  .master-detail-grid, .content-grid { grid-template-columns: minmax(0, 1fr); }
+  .master-detail-grid > *, .content-grid > *, .table-container-card, .table-card { min-width: 0; max-width: 100%; }
+  .hydro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inspector-actions { flex-wrap: wrap; }
+  select, input { max-width: 100%; }
+  .main-wrapper, .content-area, .inspector-panel, .surveys-layout, .fleet-layout { min-width: 0; max-width: 100%; }
+  .admin-table-scroll table { min-width: 680px; }
+  .header-actions { flex-wrap: wrap; gap: 8px; }
+  .survey-layout, .surveys-layout, .stability-layout { display: flex; flex-direction: column; }
+  .inspector-panel, .surveys-list-panel { width: 100%; }
+}

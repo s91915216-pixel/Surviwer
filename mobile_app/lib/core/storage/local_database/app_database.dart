@@ -70,6 +70,7 @@ class DraftReadingObservations extends Table {
   RealColumn get suggestedReading => real().nullable()();
   RealColumn get confidence => real().nullable()();
   TextColumn get modelVersion => text().nullable()();
+  TextColumn get extractionMetadataJson => text().nullable()();
   TextColumn get source => text()();
   DateTimeColumn get createdAt => dateTime()();
 
@@ -124,9 +125,10 @@ class SyncQueueEntries extends Table {
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(openDatabaseConnection());
+  AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -142,7 +144,15 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(draftReadings, draftReadings.confidence);
         await m.addColumn(draftReadings, draftReadings.isManualOverride);
       }
-      if (from < 3) {
+      // Databases from v1 create the observation table using the complete
+      // current schema above. Only pre-existing v2/v3 tables need these columns.
+      if (from >= 2 && from < 4) {
+        await m.addColumn(
+          draftReadingObservations,
+          draftReadingObservations.extractionMetadataJson,
+        );
+      }
+      if (from >= 2 && from < 3) {
         await m.addColumn(
           draftReadingObservations,
           draftReadingObservations.videoPath,

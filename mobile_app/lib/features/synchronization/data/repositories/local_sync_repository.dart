@@ -30,9 +30,15 @@ class LocalSyncRepository implements SyncRepository {
 
   @override
   Future<List<SyncItem>> pendingItems() async {
-    final rows = await (_database.select(
-      _database.syncQueueEntries,
-    )..where((entry) => entry.status.equals(SyncStatus.pending.name))).get();
+    final rows =
+        await (_database.select(_database.syncQueueEntries)..where(
+              (entry) =>
+                  entry.status.equals(SyncStatus.pending.name) &
+                  entry.availableAt.isSmallerOrEqualValue(
+                    DateTime.now().toUtc(),
+                  ),
+            ))
+            .get();
     return rows
         .map(
           (row) => SyncItem(

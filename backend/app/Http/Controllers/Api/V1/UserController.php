@@ -24,7 +24,7 @@ class UserController extends Controller
             })
             ->when($request->filled('role'), fn ($q) => $q->where('role', $request->string('role')))
             ->orderByDesc('id')
-            ->get(['id', 'name', 'username', 'email', 'base_port', 'default_vessel_id', 'role', 'is_active', 'created_at', 'last_active_at', 'updated_at']);
+            ->get(['id', 'name', 'username', 'email', 'base_port', 'default_vessel_id', 'role', 'approval_status', 'is_active', 'created_at', 'last_active_at', 'updated_at']);
 
         return response()->json(['users' => $users]);
     }
@@ -35,10 +35,11 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:190'],
             'username' => ['nullable', 'string', 'max:80', 'unique:users,username'],
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string', 'min:8'],
             'base_port' => ['nullable', 'string', 'max:190'],
             'default_vessel_id' => ['nullable', 'exists:vessels,id'],
             'role' => ['required', Rule::in(['admin', 'surveyor', 'user'])],
+            'approval_status' => ['sometimes', Rule::in(['pending', 'approved', 'rejected'])],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
@@ -50,6 +51,7 @@ class UserController extends Controller
             'default_vessel_id' => $data['default_vessel_id'] ?? null,
             'password' => $data['password'],
             'role' => $data['role'],
+            'approval_status' => $data['approval_status'] ?? 'approved',
             'is_active' => $data['is_active'] ?? true,
         ]);
 
@@ -62,10 +64,11 @@ class UserController extends Controller
             'name' => ['sometimes', 'required', 'string', 'max:190'],
             'username' => ['nullable', 'string', 'max:80', Rule::unique('users', 'username')->ignore($user->id)],
             'email' => ['sometimes', 'required', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user->id)],
-            'password' => ['nullable', 'string', 'min:6'],
+            'password' => ['nullable', 'string', 'min:8'],
             'base_port' => ['sometimes', 'nullable', 'string', 'max:190'],
             'default_vessel_id' => ['sometimes', 'nullable', 'exists:vessels,id'],
             'role' => ['sometimes', 'required', Rule::in(['admin', 'surveyor', 'user'])],
+            'approval_status' => ['sometimes', Rule::in(['pending', 'approved', 'rejected'])],
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
@@ -73,6 +76,10 @@ class UserController extends Controller
             unset($data['password']);
         }
 
+        if ((string) $user->id === (string) $request->user()->id &&
+            (($data['role'] ?? $user->role) !== 'admin' || ($data['is_active'] ?? true) === false)) {
+            return response()->json(['message' => 'You cannot remove your own administrator access.'], 409);
+        }
         $user->update($data);
 
         return response()->json(['user' => $user->fresh()]);
@@ -84,8 +91,14 @@ class UserController extends Controller
             return response()->json(['message' => 'You cannot delete your own active admin account.'], 409);
         }
 
-        $user->tokens()->delete();
-        $user->delete();
+        if (\App\Models\SurveyRecord::withTrashed()->where('created_by', $user->id)->exists()) {
+            return response()->json(['message' => 'This account owns survey records. Deactivate the account to retain its audit history.'], 409);
+        }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user): void {
+            \App\Services\AdminAudit::deletion('user', (string) $user->id);
+            $user->tokens()->delete();
+            $user->delete();
+        });
 
         return response()->json(['deleted' => true]);
     }

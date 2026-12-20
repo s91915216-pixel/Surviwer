@@ -21,3 +21,7 @@ class AuthException extends AppException {
 class StorageException extends AppException {
   const StorageException(super.message, {super.cause});
 }
+
+class RequestCancelledException extends AppException {
+  const RequestCancelledException() : super('Request cancelled.');
+}

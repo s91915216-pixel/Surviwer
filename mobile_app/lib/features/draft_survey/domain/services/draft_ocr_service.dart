@@ -1,5 +1,8 @@
+import 'draft_text_parser.dart';
+export 'draft_text_parser.dart' show DraftOcrParse;
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
@@ -12,6 +15,7 @@ class DraftOcrResult {
     required this.rawOcrText,
     required this.parsedReading,
     required this.confidence,
+    this.extractionMetadata = const {},
   });
 
   final String imagePath;
@@ -19,13 +23,7 @@ class DraftOcrResult {
   final String rawOcrText;
   final double? parsedReading;
   final int confidence;
-}
-
-class DraftOcrParse {
-  const DraftOcrParse({required this.reading, required this.confidence});
-
-  final double? reading;
-  final int confidence;
+  final Map<String, dynamic> extractionMetadata;
 }
 
 class _RecognizedPass {
@@ -34,40 +32,76 @@ class _RecognizedPass {
     required this.reading,
     required this.confidence,
     required this.score,
+    this.metadata = const {},
   });
 
   final String rawText;
   final double? reading;
   final int confidence;
   final double score;
+  final Map<String, dynamic> metadata;
 }
 
 class DraftOcrService {
   const DraftOcrService();
 
-  Future<DraftOcrResult> analyzeImage(String imagePath) async {
+  Future<DraftOcrResult> analyzeImage(
+    String imagePath, {
+    String? stationCode,
+  }) async {
     final file = File(imagePath);
     final bytes = await file.readAsBytes();
     final digest = sha256.convert(bytes).toString();
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null)
+      throw StateError('This image cannot be read. Capture the mark again.');
+    final upright = img.bakeOrientation(decoded);
+    if (stationCode != null &&
+        !['FP', 'FS', 'MP', 'MS', 'AP', 'AS'].contains(stationCode))
+      throw ArgumentError('Unknown draft station.');
 
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     File? enhancedFile;
+    File? normalizedFile;
 
     try {
-      final originalRecognized = await recognizer.processImage(
-        InputImage.fromFilePath(imagePath),
+      final normalizedBytes = img.encodeJpg(upright, quality: 96);
+      normalizedFile = File(
+        '${Directory.systemTemp.path}/draft_ocr_${DateTime.now().microsecondsSinceEpoch}.jpg',
       );
-      var bestPass = _evaluateRecognized(originalRecognized);
+      await normalizedFile.writeAsBytes(normalizedBytes);
+      final originalRecognized = await recognizer.processImage(
+        InputImage.fromFilePath(normalizedFile.path),
+      );
+      var bestPass = _evaluateRecognized(
+        originalRecognized,
+        upright,
+        stationCode,
+      );
 
       // Run a second pass on a sharpened, high-contrast grayscale copy to
       // recover readings from wave/motion blur or low-contrast hull marks.
-      enhancedFile = await _createEnhancedImageFile(bytes);
+      enhancedFile = await _createEnhancedImageFile(normalizedBytes);
       if (enhancedFile != null) {
         final enhancedRecognized = await recognizer.processImage(
           InputImage.fromFilePath(enhancedFile.path),
         );
-        final enhancedPass = _evaluateRecognized(enhancedRecognized);
-        if (_isBetterPass(enhancedPass, bestPass)) {
+        final enhancedPass = _evaluateRecognized(
+          enhancedRecognized,
+          upright,
+          stationCode,
+        );
+        if (bestPass.reading != null &&
+            enhancedPass.reading != null &&
+            (bestPass.reading! - enhancedPass.reading!).abs() > 0.01) {
+          bestPass = _RecognizedPass(
+            rawText:
+                bestPass.rawText + '\nEnhanced pass: ' + enhancedPass.rawText,
+            reading: null,
+            confidence: 0,
+            score: 0,
+          );
+        } else if (_isBetterPass(enhancedPass, bestPass)) {
           bestPass = enhancedPass;
         }
       }
@@ -78,6 +112,12 @@ class DraftOcrService {
         rawOcrText: bestPass.rawText,
         parsedReading: bestPass.reading,
         confidence: bestPass.confidence,
+        extractionMetadata: {
+          ...bestPass.metadata,
+          'station': stationCode,
+          'confidence_calibrated': false,
+          'orientation_normalized': true,
+        },
       );
     } finally {
       await recognizer.close();
@@ -86,41 +126,100 @@ class DraftOcrService {
           await enhancedFile.delete();
         } catch (_) {}
       }
-    }
-  }
-
-  _RecognizedPass _evaluateRecognized(RecognizedText recognized) {
-    final rawText = recognized.text.trim();
-    double? bestReading;
-    int bestConfidence = 0;
-    double bestScore = -1;
-
-    for (final block in recognized.blocks) {
-      for (final line in block.lines) {
-        final parsed = extractReadingFromText(line.text);
-        if (parsed.reading != null) {
-          final box = line.boundingBox;
-          final score = (box.height * 2.0) + (box.bottom * 0.1);
-          if (score > bestScore) {
-            bestScore = score;
-            bestReading = parsed.reading;
-            bestConfidence = parsed.confidence;
-          }
+      if (normalizedFile != null && await normalizedFile.exists()) {
+        try {
+          await normalizedFile.delete();
+        } catch (_) {
+          /* Temporary OCR derivative; OS cache cleanup remains a fallback. */
         }
       }
     }
+  }
 
-    if (bestReading == null) {
-      final fallback = extractReadingFromText(rawText);
-      bestReading = fallback.reading;
-      bestConfidence = fallback.confidence;
+  _RecognizedPass _evaluateRecognized(
+    RecognizedText recognized,
+    img.Image image,
+    String? station,
+  ) {
+    final lines = recognized.blocks.expand((block) => block.lines).where((
+      line,
+    ) {
+      final center = line.boundingBox.center;
+      return center.dx >= image.width * 0.15 &&
+          center.dx <= image.width * 0.85 &&
+          center.dy >= image.height * 0.15 &&
+          center.dy <= image.height * 0.85 &&
+          line.boundingBox.height >= 6;
+    }).toList();
+    final candidates = lines
+        .where((line) => extractReadingFromText(line.text).reading != null)
+        .toList();
+    final parsed = extractReadingFromText(
+      lines.map((line) => line.text).join('\n'),
+    );
+    final measured = candidates
+        .map((line) => line.confidence)
+        .whereType<double>()
+        .where((v) => v.isFinite && v >= 0 && v <= 1)
+        .toList();
+    final confidence = measured.isEmpty
+        ? 0
+        : (measured.reduce(math.min) * 100).round();
+    var luminance = 0.0;
+    var clipped = 0;
+    var pixels = 0;
+    for (
+      var y = (image.height * 0.15).round();
+      y < image.height * 0.85;
+      y += math.max(1, image.height ~/ 30)
+    ) {
+      for (
+        var x = (image.width * 0.15).round();
+        x < image.width * 0.85;
+        x += math.max(1, image.width ~/ 30)
+      ) {
+        final pixel = image.getPixel(x, y);
+        final light = 0.2126 * pixel.r + 0.7152 * pixel.g + 0.0722 * pixel.b;
+        luminance += light;
+        pixels++;
+        if (light < 20 || light > 240) clipped++;
+      }
     }
-
+    final exposureOk = pixels > 0 && clipped / pixels < 0.8;
+    final box = candidates.length == 1 ? candidates.single.boundingBox : null;
     return _RecognizedPass(
-      rawText: rawText,
-      reading: bestReading,
-      confidence: bestConfidence,
-      score: bestScore,
+      rawText: recognized.text.trim(),
+      reading: exposureOk && (confidence == 0 || confidence >= 80)
+          ? parsed.reading
+          : null,
+      confidence: confidence,
+      score: candidates.isEmpty ? 0 : candidates.first.boundingBox.height,
+      metadata: {
+        'station': station,
+        'suggested_candidate': parsed.reading,
+        'roi': [0.15, 0.15, 0.85, 0.85],
+        'selected_box': box == null
+            ? null
+            : [box.left, box.top, box.right, box.bottom],
+        'engine_confidence_available': measured.isNotEmpty,
+        'brightness': pixels == 0 ? null : luminance / pixels,
+        'clipped_fraction': pixels == 0 ? null : clipped / pixels,
+        'exposure_accepted': exposureOk,
+      },
+    );
+  }
+
+  ({double? reading, int confidence, Map<String, dynamic> metadata})
+  assessRecognizedText(
+    RecognizedText recognized,
+    img.Image uprightImage, {
+    String? stationCode,
+  }) {
+    final pass = _evaluateRecognized(recognized, uprightImage, stationCode);
+    return (
+      reading: pass.reading,
+      confidence: pass.confidence,
+      metadata: pass.metadata,
     );
   }
 
@@ -139,14 +238,6 @@ class DraftOcrService {
       if (decoded == null) return null;
 
       var processed = decoded;
-      if (decoded.width > 1600 || decoded.height > 1600) {
-        processed = img.copyResize(
-          decoded,
-          width: decoded.width >= decoded.height ? 1600 : null,
-          height: decoded.height > decoded.width ? 1600 : null,
-        );
-      }
-
       processed = img.grayscale(processed);
       processed = img.contrast(processed, contrast: 145);
       processed = img.convolution(
@@ -164,61 +255,6 @@ class DraftOcrService {
     }
   }
 
-  static DraftOcrParse extractReadingFromText(String rawText) {
-    if (rawText.trim().isEmpty) {
-      return const DraftOcrParse(reading: null, confidence: 0);
-    }
-
-    final normalized = rawText
-        .replaceAll(',', '.')
-        .replaceAllMapped(RegExp(r'(?<=\d\.\d?)[oO]'), (_) => '0')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-
-    final decimalMatches = RegExp(r'\b(\d{1,2}\.\d{1,2})\b')
-        .allMatches(normalized)
-        .map((m) => double.tryParse(m.group(1)!))
-        .whereType<double>()
-        .where((v) => v >= 0.5 && v <= 25.0)
-        .toList();
-
-    if (decimalMatches.isNotEmpty) {
-      final value = double.parse(decimalMatches.first.toStringAsFixed(2));
-      return DraftOcrParse(reading: value, confidence: 94);
-    }
-
-    final meterMarkMatch = RegExp(
-      r'\b(\d{1,2})\s*[mM]\s*(?:0?(\d))?\b',
-    ).firstMatch(normalized);
-
-    if (meterMarkMatch != null) {
-      final meters = int.tryParse(meterMarkMatch.group(1)!);
-      final decDigit = meterMarkMatch.group(2);
-      if (meters != null && meters >= 1 && meters <= 25) {
-        final tenths = decDigit != null ? (int.tryParse(decDigit) ?? 0) : 0;
-        final value = meters + (tenths / 10.0);
-        return DraftOcrParse(
-          reading: double.parse(value.toStringAsFixed(2)),
-          confidence: 86,
-        );
-      }
-    }
-
-    final compactDigits = RegExp(
-      r'\b(\d{3,4})\b',
-    ).allMatches(normalized).map((m) => m.group(1)!).toList();
-    for (final token in compactDigits) {
-      final val = int.tryParse(token);
-      if (val == null) continue;
-      final scaled = val / 100.0;
-      if (scaled >= 1.0 && scaled <= 25.0) {
-        return DraftOcrParse(
-          reading: double.parse(scaled.toStringAsFixed(2)),
-          confidence: 78,
-        );
-      }
-    }
-
-    return const DraftOcrParse(reading: null, confidence: 0);
-  }
+  static DraftOcrParse extractReadingFromText(String rawText) =>
+      DraftTextParser.extract(rawText);
 }

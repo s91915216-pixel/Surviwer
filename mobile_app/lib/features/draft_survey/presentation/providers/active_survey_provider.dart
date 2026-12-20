@@ -1,8 +1,9 @@
+import '../../domain/services/reconciliation.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -29,6 +30,7 @@ class StationReadingRecord {
     this.imageSha256,
     this.rawOcrText,
     this.isManualOverride = false,
+    this.observationId,
   });
 
   final String stationCode;
@@ -41,6 +43,7 @@ class StationReadingRecord {
   final String? imageSha256;
   final String? rawOcrText;
   final bool isManualOverride;
+  final String? observationId;
 }
 
 class ActiveSurveyState {
@@ -80,77 +83,58 @@ class ActiveSurveyState {
 
   String get formattedDate => DateFormat('dd MMM yyyy').format(surveyDate);
 
-  double getReadingValue(String code, {double fallback = 9.40}) {
-    final direct = readings[code]?.reading;
-    if (direct != null) return direct;
-    if (code == 'FP') {
-      final fs = readings['FS']?.reading;
-      if (fs != null) return fs;
+  double? readingOrNull(String code) => readings[code]?.reading;
+
+  double getReadingValue(String code) {
+    final value = readingOrNull(code);
+    if (value == null || !value.isFinite || value < 0 || value > 30) {
+      throw StateError('Capture and verify $code before calculating.');
     }
-    if (code == 'FS') {
-      final fp = readings['FP']?.reading;
-      if (fp != null) return fp;
-    }
-    if (code == 'AP') {
-      final asVal = readings['AS']?.reading;
-      if (asVal != null) return asVal;
-    }
-    if (code == 'AS') {
-      final ap = readings['AP']?.reading;
-      if (ap != null) return ap;
-    }
-    if (code == 'MP') {
-      final fp = readings['FP']?.reading;
-      final ap = readings['AP']?.reading;
-      if (fp != null && ap != null) return (fp + ap) / 2;
-    }
-    if (code == 'MS') {
-      final fs = readings['FS']?.reading;
-      final asVal = readings['AS']?.reading;
-      if (fs != null && asVal != null) return (fs + asVal) / 2;
-    }
-    return fallback;
+    return value;
   }
 
-  List<String> get requiredStationCodes => alongsideSide == 'starboard'
-      ? const ['FS', 'MS', 'AS', 'MP']
-      : const ['FP', 'MP', 'AP', 'MS'];
+  // The production calculator and server require six observed stations.
+  List<String> get requiredStationCodes => const [
+    'FP',
+    'FS',
+    'MP',
+    'MS',
+    'AP',
+    'AS',
+  ];
+  bool get hasRequiredReadings => requiredStationCodes.every((code) {
+    final value = readingOrNull(code);
+    return value != null && value.isFinite && value >= 0 && value <= 30;
+  });
+  String? get validationError {
+    if (!hasRequiredReadings)
+      return 'Capture and verify all six draft stations.';
+    if (ship.id.isEmpty) return 'Reselect a vessel registered on the server.';
+    if (!ship.hasValidParticulars)
+      return 'Vessel particulars are incomplete or invalid.';
+    if (hydrostaticTable.length < 2)
+      return 'A valid vessel hydrostatic table is required.';
+    try {
+      calculation;
+    } catch (error) {
+      return 'Cannot calculate: $error';
+    }
+    return null;
+  }
 
-  bool get hasRequiredReadings =>
-      requiredStationCodes.every(readings.containsKey);
-
-  double get fp => getReadingValue('FP', fallback: 9.40);
-  double get fs => getReadingValue('FS', fallback: 9.42);
-  double get ap => getReadingValue('AP', fallback: 9.55);
-  double get asDraft => getReadingValue('AS', fallback: 9.58);
-  double get mp => getReadingValue('MP', fallback: (fp + ap) / 2);
-  double get ms => getReadingValue('MS', fallback: (fs + asDraft) / 2);
-
-  static const ShipHydrostaticProfile defaultProfile = ShipHydrostaticProfile(
-    lbp: 222.0,
-    lbm: 222.0,
-    lightShip: 7100.0,
-    forwardMarkDistance: 1.5,
-    midMarkDistance: 0.0,
-    aftMarkDistance: -1.5,
-  );
-
-  static final List<HydrostaticPoint> defaultHydrostaticTable = List.generate(
-    29,
-    (index) {
-      final draft = 2.0 + (index * 0.5);
-      final disp = 12000.0 + (draft - 2.0) * 8050.0;
-      return HydrostaticPoint(
-        draft: draft,
-        displacement: disp,
-        lcf: -1.8 + (draft * 0.06),
-        tpc: 52.0 + (draft * 1.4),
-        mctc: 740.0 + (draft * 26.0),
-      );
-    },
-  );
+  double get fp => getReadingValue('FP');
+  double get fs => getReadingValue('FS');
+  double get ap => getReadingValue('AP');
+  double get asDraft => getReadingValue('AS');
+  double get mp => getReadingValue('MP');
+  double get ms => getReadingValue('MS');
 
   DraftSurveyCalculation get calculation {
+    if (!hasRequiredReadings || !ship.hasValidParticulars || ship.id.isEmpty) {
+      throw StateError(
+        'Verified readings and valid server vessel particulars are required.',
+      );
+    }
     final profile = ShipHydrostaticProfile(
       lbp: ship.lbpM,
       lbm: ship.lbmM,
@@ -159,9 +143,7 @@ class ActiveSurveyState {
       midMarkDistance: ship.midMarkDistanceM,
       aftMarkDistance: ship.aftMarkDistanceM,
     );
-    final table = hydrostaticTable.length >= 2
-        ? hydrostaticTable
-        : defaultHydrostaticTable;
+    final table = hydrostaticTable;
     return DraftSurveyCalculator.calculate(
       readings: DraftSurveyReadings(
         forwardPort: fp,
@@ -179,17 +161,14 @@ class ActiveSurveyState {
   }
 
   double get draftSurveyCargoMt =>
-      math.max(0, calculation.netDisplacement - ship.lightshipMt);
+      calculation.netDisplacement - ship.lightshipMt;
 
-  double? get discrepancyMt {
-    if (blCargoMt == null || blCargoMt == 0) return null;
-    return draftSurveyCargoMt - blCargoMt!;
-  }
-
-  double? get discrepancyPct {
-    if (blCargoMt == null || blCargoMt == 0) return null;
-    return ((draftSurveyCargoMt - blCargoMt!) / blCargoMt!) * 100.0;
-  }
+  double? get discrepancyMt =>
+      Reconciliation.difference(draftSurveyCargoMt, blCargoMt);
+  double? get discrepancyPct =>
+      Reconciliation.percent(discrepancyMt, blCargoMt);
+  double? get shoreDiscrepancyMt =>
+      Reconciliation.difference(shoreScaleCargoMt, draftSurveyCargoMt);
 
   bool get isDiscrepancyOverLimit {
     final pct = discrepancyPct;
@@ -286,70 +265,128 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
     );
   }
 
+  bool _syncRunning = false;
   Future<int> syncPendingSurveys() async {
-    final db = ref.read(appDatabaseProvider);
-    var syncedCount = 0;
-    for (final entityType in const [
-      'survey',
-      'draft_reading_observation',
-      'draft_reading_review',
-    ]) {
-      final pending =
-          await (db.select(db.syncQueueEntries)
-                ..where((row) => row.entityType.equals(entityType))
-                ..orderBy([(row) => OrderingTerm(expression: row.createdAt)]))
-              .get();
-      for (final entry in pending) {
-        try {
-          final payload = jsonDecode(entry.payloadJson) as Map<String, dynamic>;
-          final api = ref.read(apiClientProvider);
-          if (entityType == 'survey') {
-            await _pushSurveyPayload(payload);
-          } else if (entityType == 'draft_reading_observation') {
-            await api.post<dynamic>(
-              '/api/v1/sync/draft-reading-observations',
-              data: payload,
-            );
-            final imagePath = payload['image_path']?.toString();
-            final videoPath = payload['video_path']?.toString();
-            final surveyId = payload['survey_id']?.toString();
-            final observationId = payload['id']?.toString();
-            if (imagePath != null &&
-                imagePath.isNotEmpty &&
-                surveyId != null &&
-                observationId != null &&
-                await File(imagePath).exists()) {
-              await api.postMultipart<dynamic>(
-                '/api/v1/surveys/$surveyId/observations/$observationId/media',
-                filePath: imagePath,
+    if (_syncRunning) return 0;
+    _syncRunning = true;
+    try {
+      final db = ref.read(appDatabaseProvider);
+      var syncedCount = 0;
+      for (final entityType in const [
+        'survey',
+        'draft_reading_observation',
+        'draft_reading_review',
+      ]) {
+        final pending =
+            await (db.select(db.syncQueueEntries)
+                  ..where(
+                    (row) =>
+                        row.entityType.equals(entityType) &
+                        row.availableAt.isSmallerOrEqualValue(
+                          DateTime.now().toUtc(),
+                        ),
+                  )
+                  ..orderBy([(row) => OrderingTerm(expression: row.createdAt)]))
+                .get();
+        for (final entry in pending) {
+          try {
+            final payload =
+                jsonDecode(entry.payloadJson) as Map<String, dynamic>;
+            final api = ref.read(apiClientProvider);
+            if (entityType == 'survey') {
+              await _pushSurveyPayload(payload);
+            } else if (entityType == 'draft_reading_observation') {
+              Future<void> checkpoint() async {
+                await (db.update(
+                  db.syncQueueEntries,
+                )..where((row) => row.id.equals(entry.id))).write(
+                  SyncQueueEntriesCompanion(
+                    payloadJson: Value(jsonEncode(payload)),
+                  ),
+                );
+              }
+
+              if (payload['_json_synced'] != true) {
+                final jsonPayload = Map<String, dynamic>.from(payload)
+                  ..remove('image_path')
+                  ..remove('video_path')
+                  ..removeWhere((key, value) => key.startsWith('_'));
+                await api.post<dynamic>(
+                  '/api/v1/sync/draft-reading-observations',
+                  data: jsonPayload,
+                );
+                payload['_json_synced'] = true;
+                await checkpoint();
+              }
+              for (final key in ['image_path', 'video_path']) {
+                final filePath = payload[key]?.toString();
+                final flag = '_${key}_synced';
+                if (filePath == null ||
+                    filePath.isEmpty ||
+                    payload[flag] == true)
+                  continue;
+                if (!await File(filePath).exists())
+                  throw StateError(
+                    'Evidence file is missing. Restore the retained original and retry. JSON evidence remains on the server.',
+                  );
+                final surveyId = Uri.encodeComponent(
+                  payload['survey_id'].toString(),
+                );
+                final observationId = Uri.encodeComponent(
+                  payload['id'].toString(),
+                );
+                await api.postMultipart<dynamic>(
+                  '/api/v1/surveys/$surveyId/observations/$observationId/media',
+                  filePath: filePath,
+                );
+                payload[flag] = true;
+                await checkpoint();
+              }
+            } else {
+              await api.post<dynamic>(
+                '/api/v1/sync/draft-reading-reviews',
+                data: payload,
               );
             }
-            if (videoPath != null &&
-                videoPath.isNotEmpty &&
-                surveyId != null &&
-                observationId != null &&
-                await File(videoPath).exists()) {
-              await api.postMultipart<dynamic>(
-                '/api/v1/surveys/$surveyId/observations/$observationId/media',
-                filePath: videoPath,
+            await (db.delete(
+              db.syncQueueEntries,
+            )..where((row) => row.id.equals(entry.id))).go();
+            if (entityType == 'survey') {
+              await (db.update(
+                db.surveyRecords,
+              )..where((row) => row.id.equals(entry.entityId))).write(
+                const SurveyRecordsCompanion(status: Value('submitted')),
               );
+              syncedCount++;
             }
-          } else {
-            await api.post<dynamic>(
-              '/api/v1/sync/draft-reading-reviews',
-              data: payload,
+          } catch (error) {
+            final attempts = entry.attemptCount + 1;
+            await (db.update(
+              db.syncQueueEntries,
+            )..where((row) => row.id.equals(entry.id))).write(
+              SyncQueueEntriesCompanion(
+                attemptCount: Value(attempts),
+                lastError: Value(error.toString()),
+                availableAt: Value(
+                  DateTime.now().toUtc().add(
+                    Duration(
+                      seconds: math.min(
+                        3600,
+                        5 * math.pow(2, math.min(attempts, 10)).toInt(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             );
+            state = state.copyWith(syncStatusMessage: 'Sync pending: $error');
           }
-          await (db.delete(
-            db.syncQueueEntries,
-          )..where((row) => row.id.equals(entry.id))).go();
-          if (entityType == 'survey') {
-            syncedCount++;
-          }
-        } catch (_) {}
+        }
       }
+      return syncedCount;
+    } finally {
+      _syncRunning = false;
     }
-    return syncedCount;
   }
 
   void updateDetails({
@@ -364,6 +401,14 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
     bool clearShoreCargo = false,
     String? remarks,
   }) {
+    for (final value in [blCargoMt, shoreScaleCargoMt]) {
+      if (value != null && (!value.isFinite || value < 0))
+        throw ArgumentError(
+          'Cargo quantities must be finite and non-negative.',
+        );
+    }
+    if (density != null && (!density.isFinite || density < 0.5 || density > 2))
+      throw ArgumentError('Invalid water density.');
     state = state.copyWith(
       surveyDate: surveyDate,
       port: port,
@@ -389,9 +434,32 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
     String? rawOcrText,
     double? suggestedReading,
     List<double> sampleReadings = const [],
+    Map<String, dynamic> extractionMetadata = const {},
     required bool isManualOverride,
+    String? correctionReason,
   }) async {
+    if (isManualOverride && (correctionReason?.trim().length ?? 0) < 3) {
+      throw ArgumentError(
+        'A reason is required for manual entry or correction.',
+      );
+    }
+    if (!state.requiredStationCodes.contains(stationCode) ||
+        !reading.isFinite ||
+        reading < 0 ||
+        reading > 30)
+      throw ArgumentError('Invalid station or reading.');
     final now = DateTime.now();
+    final observationId =
+        '${state.surveyId}:$stationCode:${now.microsecondsSinceEpoch}';
+    final repo = ref.read(draftEvidenceRepositoryProvider);
+    imagePath = await repo.retainMedia(
+      imagePath,
+      '${state.surveyId}_${stationCode}_${now.microsecondsSinceEpoch}_image',
+    );
+    videoPath = await repo.retainMedia(
+      videoPath,
+      '${state.surveyId}_${stationCode}_${now.microsecondsSinceEpoch}_video',
+    );
     final updated = Map<String, StationReadingRecord>.from(state.readings);
     updated[stationCode] = StationReadingRecord(
       stationCode: stationCode,
@@ -404,63 +472,61 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
       imageSha256: imageSha256,
       rawOcrText: rawOcrText,
       isManualOverride: isManualOverride,
+      observationId: observationId,
     );
-    state = state.copyWith(readings: updated);
 
     try {
-      final repo = ref.read(draftEvidenceRepositoryProvider);
-      final samples = sampleReadings.isEmpty
-          ? [suggestedReading ?? reading]
-          : sampleReadings;
-      String? finalObservationId;
-      for (var index = 0; index < samples.length; index++) {
-        final obsId =
-            '${state.surveyId}:$stationCode:${now.microsecondsSinceEpoch}:$index';
-        finalObservationId = obsId;
+      await ref.read(appDatabaseProvider).transaction(() async {
+        final finalObservationId = observationId;
         await repo.recordObservation(
           DraftReadingObservation(
-            id: obsId,
+            id: finalObservationId,
             surveyId: state.surveyId,
             station: stationCode,
-            capturedAt: now.subtract(
-              Duration(seconds: (samples.length - index - 1) * 2),
-            ),
-            imagePath: index == samples.length - 1 ? imagePath : null,
-            videoPath: index == samples.length - 1 ? videoPath : null,
-            imageSha256: index == samples.length - 1 ? imageSha256 : null,
-            rawOcrText: index == samples.length - 1 ? rawOcrText : null,
-            suggestedReading: samples[index],
+            capturedAt: now,
+            imagePath: imagePath,
+            videoPath: videoPath,
+            imageSha256: imageSha256,
+            rawOcrText: rawOcrText,
+            suggestedReading: suggestedReading,
             confidence: confidence.toDouble(),
-            modelVersion: 'mlkit-latin-v1',
+            modelVersion: 'mlkit-latin-v2-roi',
+            extractionMetadata: extractionMetadata,
             source: imagePath != null ? 'camera' : 'manual',
           ),
         );
-      }
-      await repo.recordReview(
-        DraftReadingReview(
-          id: 'rev:$finalObservationId',
-          observationId: finalObservationId!,
-          surveyId: state.surveyId,
-          station: stationCode,
-          action: isManualOverride
-              ? DraftReadingReviewAction.corrected
-              : DraftReadingReviewAction.accepted,
-          reviewedAt: now,
-          reviewedReading: reading,
-          correctionReason: isManualOverride ? 'Surveyor verified edit' : null,
-        ),
+        await repo.recordReview(
+          DraftReadingReview(
+            id: 'rev:$finalObservationId',
+            observationId: finalObservationId,
+            surveyId: state.surveyId,
+            station: stationCode,
+            action: isManualOverride
+                ? DraftReadingReviewAction.corrected
+                : DraftReadingReviewAction.accepted,
+            reviewedAt: now,
+            reviewedReading: reading,
+            correctionReason: isManualOverride ? correctionReason : null,
+          ),
+        );
+      });
+      state = state.copyWith(readings: updated);
+    } catch (error) {
+      state = state.copyWith(
+        syncStatusMessage: 'Evidence could not be saved: $error',
       );
-    } catch (_) {}
+      rethrow;
+    }
   }
 
   Future<void> submitSurvey() async {
-    if (!state.hasRequiredReadings) {
-      throw StateError(
-        'Capture all required draft stations before submitting.',
-      );
+    if (state.isSubmitting) return;
+    final invalid = state.validationError;
+    if (invalid != null) {
+      throw StateError(invalid);
     }
-    state = state.copyWith(isSubmitting: true);
     final calc = state.calculation;
+    state = state.copyWith(isSubmitting: true);
     final payload = <String, dynamic>{
       'id': state.surveyId,
       'vessel_id': state.ship.id,
@@ -477,44 +543,78 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
       'mean_draft_m': calc.quarterMeanDraft,
       'final_displacement_mt': calc.finalDisplacement,
       'remarks': state.remarks,
-      'readings': {
-        'FP': state.fp,
-        'FS': state.fs,
-        'MP': state.mp,
-        'MS': state.ms,
-        'AP': state.ap,
-        'AS': state.asDraft,
+      'readings': state.readings.map(
+        (code, record) => MapEntry(code, record.reading),
+      ),
+      'station_observations': state.readings.map(
+        (code, record) => MapEntry(code, {
+          'observation_id': record.observationId,
+          'source': record.isManualOverride
+              ? 'surveyor_corrected'
+              : 'surveyor_accepted',
+          'model_version': 'mlkit-latin-v2-roi',
+          'captured_at': record.capturedAt.toUtc().toIso8601String(),
+        }),
+      ),
+      'calculation_provenance': {
+        'vessel_id': state.ship.id,
+        'imo': state.ship.imo,
+        'lbp_m': state.ship.lbpM,
+        'lbm_m': state.ship.lbmM,
+        'lightship_mt': state.ship.lightshipMt,
+        'forward_mark_distance_m': state.ship.forwardMarkDistanceM,
+        'mid_mark_distance_m': state.ship.midMarkDistanceM,
+        'aft_mark_distance_m': state.ship.aftMarkDistanceM,
+        'hydrostatic_table': state.hydrostaticTable
+            .map(
+              (p) => {
+                'draft_m': p.draft,
+                'displacement_mt': p.displacement,
+                'lcf_m': p.lcf,
+                'tpc_mt_per_cm': p.tpc,
+                'mtc_mt_m': p.mctc,
+              },
+            )
+            .toList(),
       },
     };
 
     try {
       final db = ref.read(appDatabaseProvider);
-      await db
-          .into(db.surveyRecords)
-          .insertOnConflictUpdate(
-            SurveyRecordsCompanion.insert(
-              id: state.surveyId,
-              shipId: state.ship.id,
-              status: 'submitted',
-              payloadJson: jsonEncode(payload),
-              updatedAt: DateTime.now().toUtc(),
-            ),
-          );
-      await db
-          .into(db.syncQueueEntries)
-          .insertOnConflictUpdate(
-            SyncQueueEntriesCompanion.insert(
-              id: 'survey:${state.surveyId}',
-              entityType: 'survey',
-              entityId: state.surveyId,
-              operation: 'upsert',
-              payloadJson: jsonEncode(payload),
-              status: 'pending',
-              availableAt: DateTime.now().toUtc(),
-              createdAt: DateTime.now().toUtc(),
-            ),
-          );
-    } catch (_) {}
+      await db.transaction(() async {
+        await db
+            .into(db.surveyRecords)
+            .insertOnConflictUpdate(
+              SurveyRecordsCompanion.insert(
+                id: state.surveyId,
+                shipId: state.ship.id,
+                status: 'pending_sync',
+                payloadJson: jsonEncode(payload),
+                updatedAt: DateTime.now().toUtc(),
+              ),
+            );
+        await db
+            .into(db.syncQueueEntries)
+            .insertOnConflictUpdate(
+              SyncQueueEntriesCompanion.insert(
+                id: 'survey:${state.surveyId}',
+                entityType: 'survey',
+                entityId: state.surveyId,
+                operation: 'upsert',
+                payloadJson: jsonEncode(payload),
+                status: 'pending',
+                availableAt: DateTime.now().toUtc(),
+                createdAt: DateTime.now().toUtc(),
+              ),
+            );
+      });
+    } catch (error) {
+      state = state.copyWith(
+        isSubmitting: false,
+        syncStatusMessage: 'Local save failed. Retry: $error',
+      );
+      rethrow;
+    }
 
     var synced = false;
     var message = 'Saved Offline • Ready to Sync';
@@ -536,36 +636,49 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
       }
     }
 
-    state = state.copyWith(
-      isSubmitting: false,
-      isSyncedToServer: synced,
-      syncStatusMessage: message,
-    );
+    try {
+      if (synced) {
+        final db = ref.read(appDatabaseProvider);
+        await (db.update(db.surveyRecords)
+              ..where((row) => row.id.equals(state.surveyId)))
+            .write(const SurveyRecordsCompanion(status: Value('submitted')));
+        await syncPendingSurveys();
+        final outstanding = await (db.select(
+          db.syncQueueEntries,
+        )..where((row) => row.payloadJson.like('%${state.surveyId}%'))).get();
+        if (outstanding.isNotEmpty) {
+          synced = false;
+          message =
+              'Survey saved on server; ${outstanding.length} evidence/review record(s) still pending. Open Pending synchronization.';
+        }
+      }
+    } catch (error) {
+      synced = false;
+      message = 'Survey saved; synchronization needs review: $error';
+    } finally {
+      state = state.copyWith(
+        isSubmitting: false,
+        isSyncedToServer: synced,
+        syncStatusMessage: message,
+      );
+    }
   }
 
   Future<void> _pushSurveyPayload(Map<String, dynamic> payload) async {
     final api = ref.read(apiClientProvider);
     String? vesselId = payload['vessel_id']?.toString();
     if (vesselId == null || vesselId.isEmpty) {
-      final vesselsRes = await api.get<Map<String, dynamic>>(
-        '/api/v1/vessels',
-        queryParameters: {'search': payload['ship_name']},
-      );
-      final list = (vesselsRes.data?['data'] as List<dynamic>?) ?? [];
-      final expectedName = payload['ship_name'].toString().trim().toLowerCase();
-      final expectedImo = payload['imo'].toString().trim().toLowerCase();
-      for (final item in list.whereType<Map<String, dynamic>>()) {
-        final name = item['name'].toString().trim().toLowerCase();
-        final imo = item['imo_number'].toString().trim().toLowerCase();
-        if (name == expectedName ||
-            (expectedImo.isNotEmpty && imo == expectedImo)) {
-          vesselId = item['id']?.toString();
-          break;
-        }
-      }
+      throw StateError('Reselect a vessel registered on the server.');
     }
-    if (vesselId == null) {
-      throw StateError('The selected ship is not configured on the server.');
+    final vesselResponse = await api.get<Map<String, dynamic>>(
+      '/api/v1/vessels/$vesselId',
+    );
+    final vessel = vesselResponse.data?['vessel'] as Map<String, dynamic>?;
+    if (vessel == null ||
+        vessel['imo_number']?.toString() != payload['imo']?.toString()) {
+      throw StateError(
+        'Vessel identity changed. Reselect the vessel before submitting.',
+      );
     }
 
     final surveyId = payload['id'] as String;
@@ -577,11 +690,15 @@ class ActiveSurveyNotifier extends Notifier<ActiveSurveyState> {
         'survey_date': payload['survey_date'],
         'port': payload['port'],
         'survey_type': payload['survey_type'],
-        'payload': {'alongside_side': payload['alongside_side']},
+        'payload': {
+          'alongside_side': payload['alongside_side'],
+          'calculation_provenance': payload['calculation_provenance'],
+          'station_observations': payload['station_observations'],
+        },
         'bl_cargo_mt': payload['bl_cargo_mt'],
         'shore_scale_cargo_mt': payload['shore_scale_cargo_mt'],
         'remarks': payload['remarks'],
-        'status': 'submitted',
+        'status': 'draft',
       },
     );
 

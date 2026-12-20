@@ -184,6 +184,20 @@ class SurveySummaryPage extends ConsumerWidget {
                     label: 'Shore Scale Figure',
                     value: shoreText,
                   ),
+                  _summaryRow(
+                    icon: Icons.compare_arrows,
+                    label: 'B/L excess (+) / short (-): Draft - B/L',
+                    value: survey.discrepancyMt == null
+                        ? 'Not entered'
+                        : '${survey.discrepancyMt!.toStringAsFixed(3)} MT',
+                  ),
+                  _summaryRow(
+                    icon: Icons.compare_arrows,
+                    label: 'Shore discrepancy: Shore - Draft',
+                    value: survey.shoreDiscrepancyMt == null
+                        ? 'Not entered'
+                        : '${survey.shoreDiscrepancyMt!.toStringAsFixed(3)} MT',
+                  ),
                   if (survey.discrepancyMt != null &&
                       survey.discrepancyPct != null) ...[
                     const Divider(

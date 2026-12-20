@@ -1,18 +1,35 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-
-import '../../data/repositories/firebase_auth_repository.dart';
+import 'dart:async';
+import '../../../../core/network/api_client.dart';
+import '../../data/repositories/api_auth_repository.dart';
 import '../../domain/entities/authenticated_user.dart';
-import '../../domain/repositories/auth_repository.dart';
 
-final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return FirebaseAuthRepository(
-    firebaseAuth: FirebaseAuth.instance,
-    googleSignIn: GoogleSignIn.instance,
-  );
-});
-
+final authRepositoryProvider = Provider<ApiAuthRepository>(
+  (ref) => ApiAuthRepository(ref.watch(apiClientProvider)),
+);
 final authStateProvider = StreamProvider<AuthenticatedUser?>((ref) {
-  return ref.watch(authRepositoryProvider).authStateChanges();
+  final api = ref.watch(apiClientProvider);
+  final stream = StreamController<AuthenticatedUser?>();
+  Future<void> refresh() async {
+    final user = await api.readCachedUser();
+    final token = await api.readAccessToken();
+    if (stream.isClosed) return;
+    stream.add(
+      user == null || token == null
+          ? null
+          : AuthenticatedUser(
+              id: user['id'].toString(),
+              email: user['email']?.toString() ?? '',
+              displayName: user['name']?.toString(),
+            ),
+    );
+  }
+
+  sessionRevision.addListener(refresh);
+  ref.onDispose(() {
+    sessionRevision.removeListener(refresh);
+    stream.close();
+  });
+  refresh();
+  return stream.stream;
 });

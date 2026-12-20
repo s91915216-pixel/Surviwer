@@ -87,6 +87,8 @@ class _ParticularsActions extends ConsumerWidget {
       );
       final rawPoints =
           (res.data?['hydrostatic_points'] as List<dynamic>?) ?? [];
+      final parsed = _parsePoints(rawPoints);
+      if (parsed.length < 2) return const [];
       if (rawPoints.isNotEmpty) {
         await db
             .into(db.shipParticulars)
@@ -99,12 +101,12 @@ class _ParticularsActions extends ConsumerWidget {
               ),
             );
       }
-      return _parsePoints(rawPoints);
+      return parsed;
     } catch (_) {
       try {
         final row = await (db.select(
           db.shipParticulars,
-        )..where((t) => t.shipId.equals(ship.id))).getSingleOrNull();
+        )..where((t) => t.id.equals('vessel:${ship.id}'))).getSingleOrNull();
         if (row != null) {
           final decoded = jsonDecode(row.payloadJson) as List<dynamic>;
           return _parsePoints(decoded);
@@ -116,8 +118,8 @@ class _ParticularsActions extends ConsumerWidget {
 
   List<HydrostaticPoint> _parsePoints(List<dynamic> rawPoints) {
     double toDouble(dynamic v) =>
-        v is num ? v.toDouble() : (double.tryParse(v.toString()) ?? 0.0);
-    return rawPoints
+        v is num ? v.toDouble() : (double.tryParse(v.toString()) ?? double.nan);
+    final points = rawPoints
         .whereType<Map<String, dynamic>>()
         .map(
           (p) => HydrostaticPoint(
@@ -129,6 +131,26 @@ class _ParticularsActions extends ConsumerWidget {
           ),
         )
         .toList();
+    if (points.length != rawPoints.length || points.length < 2) return const [];
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
+      if (![
+            p.draft,
+            p.displacement,
+            p.lcf,
+            p.tpc,
+            p.mctc,
+          ].every((v) => v.isFinite) ||
+          p.draft <= 0 ||
+          p.displacement < 0 ||
+          p.tpc <= 0 ||
+          p.mctc <= 0 ||
+          (i > 0 &&
+              (p.draft <= points[i - 1].draft ||
+                  p.displacement < points[i - 1].displacement)))
+        return const [];
+    }
+    return points;
   }
 
   @override
@@ -176,6 +198,19 @@ class _ParticularsActions extends ConsumerWidget {
           child: FilledButton(
             onPressed: () async {
               final points = await _loadHydrostaticPoints(ref, ship);
+              if (points.length < 2 ||
+                  !ship.hasValidParticulars ||
+                  ship.id.isEmpty) {
+                if (context.mounted)
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'A valid vessel hydrostatic table and complete ship particulars are required. Contact the administrator.',
+                      ),
+                    ),
+                  );
+                return;
+              }
               ref
                   .read(activeSurveyProvider.notifier)
                   .selectShip(ship, hydrostaticTable: points);

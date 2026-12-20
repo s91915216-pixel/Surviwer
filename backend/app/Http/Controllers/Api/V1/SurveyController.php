@@ -24,12 +24,18 @@ class SurveyController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = SurveyRecord::query()->with(['vessel', 'creator', 'readings', 'observations']);
+        $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+        ]);
+        $query = SurveyRecord::query()->with(['vessel', 'creator', 'readings', 'observations.reviews']);
         $this->scopeForUser($query, $request);
 
         $surveys = $query
             ->when($request->filled('status'), fn (Builder $q) => $q->where('status', $request->string('status')))
             ->when($request->filled('vessel_id'), fn (Builder $q) => $q->where('vessel_id', $request->string('vessel_id')))
+            ->when($request->filled('date_from'), fn (Builder $q) => $q->whereDate('survey_date', '>=', $request->string('date_from')->toString()))
+            ->when($request->filled('date_to'), fn (Builder $q) => $q->whereDate('survey_date', '<=', $request->string('date_to')->toString()))
             ->when($request->filled('search'), function (Builder $q) use ($request): void {
                 $search = $request->string('search')->toString();
                 $q->where(function (Builder $inner) use ($search): void {
@@ -59,7 +65,7 @@ class SurveyController extends Controller
             'bl_cargo_mt' => ['nullable', 'numeric', 'min:0'],
             'shore_scale_cargo_mt' => ['nullable', 'numeric', 'min:0'],
             'remarks' => ['nullable', 'string'],
-            'status' => ['nullable', 'in:draft,submitted'],
+            'status' => ['nullable', 'in:draft'],
             'payload' => ['nullable', 'array'],
             'calculation_results' => ['nullable', 'array'],
             'calculation_version' => ['nullable', 'string', 'max:80'],
@@ -70,20 +76,21 @@ class SurveyController extends Controller
         if ($existing && $existing->created_by !== $request->user()->id && ! $request->user()->isAdmin()) {
             throw new HttpException(403, 'This survey belongs to another surveyor.');
         }
-        if ($existing && $existing->status === 'approved' && ! $request->user()->isAdmin()) {
+        if ($existing && $existing->status === 'approved') {
             throw new HttpException(409, 'An approved survey cannot be changed by a surveyor.');
         }
-        if ($existing && $existing->trashed()) {
-            $existing->restore();
-        }
+        if ($existing && $existing->vessel_id !== $data['vessel_id']) throw new HttpException(409, 'A saved survey cannot be moved to another vessel.');
+        if ($existing && $existing->trashed()) throw new HttpException(409, 'This survey was deleted. Queued uploads cannot restore it.');
 
         $survey = SurveyRecord::updateOrCreate(
             ['id' => $id],
             array_merge($data, [
                 'id' => $id,
                 'created_by' => $existing?->created_by ?? $request->user()->id,
+                'calculation_results' => $existing?->calculation_results,
+                'calculation_version' => $existing?->calculation_version,
                 'survey_type' => $data['survey_type'] ?? 'draft_survey',
-                'status' => $data['status'] ?? ($existing?->status ?? 'draft'),
+                'status' => $existing?->status ?? 'draft',
             ]),
         );
 
@@ -99,10 +106,25 @@ class SurveyController extends Controller
         ]);
     }
 
+    public function report(Request $request, SurveyRecord $survey, \App\Services\SurveyReport $reports): JsonResponse
+    {
+        $this->ensureCanRead($request, $survey);
+        return response()->json(['report' => $reports->document($survey)])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function reportPdf(Request $request, SurveyRecord $survey, \App\Services\SurveyReport $reports): \Illuminate\Http\Response
+    {
+        $this->ensureCanRead($request, $survey);
+        return response($reports->pdf($reports->document($survey)), 200, [
+            'Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store',
+            'Content-Disposition' => 'attachment; filename="survey-'.Str::slug($survey->id).'.pdf"',
+        ]);
+    }
+
     public function update(Request $request, SurveyRecord $survey): JsonResponse
     {
         $this->ensureCanAccess($request, $survey);
-        if ($survey->status === 'approved' && ! $request->user()->isAdmin()) {
+        if ($survey->status === 'approved') {
             throw new HttpException(409, 'An approved survey cannot be edited by a surveyor.');
         }
 
@@ -114,6 +136,12 @@ class SurveyController extends Controller
             'remarks' => ['sometimes', 'nullable', 'string'],
             'status' => ['sometimes', 'in:draft,submitted,under_review,approved,rejected'],
         ]);
+
+        if (isset($data['status']) && ! $request->user()->isAdmin()) {
+            if ($data['status'] !== 'draft') {
+                throw new HttpException(403, 'Use the verified submission workflow. Only administrators may change review status.');
+            }
+        }
 
         $survey->update($data);
 
@@ -127,7 +155,10 @@ class SurveyController extends Controller
             throw new HttpException(403, 'Only administrators can delete submitted or approved surveys.');
         }
 
-        $survey->delete();
+        DB::transaction(function () use ($survey): void {
+            \App\Services\AdminAudit::deletion('survey', (string) $survey->id);
+            $survey->delete();
+        });
 
         return response()->json(['deleted' => true]);
     }
@@ -135,6 +166,10 @@ class SurveyController extends Controller
     public function submit(Request $request, SurveyRecord $survey): JsonResponse
     {
         $this->ensureCanAccess($request, $survey);
+        if ($survey->status === 'approved') throw new HttpException(409, 'Approved survey records are immutable. Create a new survey for corrections.');
+        if (! $survey->calculation_results || $survey->readings()->whereIn('station', self::STATIONS)->distinct()->count('station') !== 6) {
+            throw new HttpException(422, 'Six verified readings and a successful server calculation are required before submission.');
+        }
         $survey->update([
             'status' => 'submitted',
             'submitted_at' => now(),
@@ -146,6 +181,7 @@ class SurveyController extends Controller
     public function calculate(Request $request, SurveyRecord $survey, DraftSurveyCalculator $calculator): JsonResponse
     {
         $this->ensureCanAccess($request, $survey);
+        if ($survey->status === 'approved') throw new HttpException(409, 'Approved survey records are immutable. Create a new survey for corrections.');
         $data = $request->validate([
             'readings' => ['required', 'array:FP,FS,MP,MS,AP,AS'],
             'readings.FP' => ['required', 'numeric', 'between:0,30'],
@@ -165,6 +201,9 @@ class SurveyController extends Controller
             isset($data['density']) ? (float) $data['density'] : null,
             array_map('floatval', $data['deductables'] ?? []),
         );
+        $results['calculation_inputs'] = ['density'=>$data['density'] ?? null, 'deductables'=>$data['deductables'] ?? []];
+        $results['vessel_snapshot'] = $survey->vessel->toArray();
+        $results['hydrostatic_snapshot'] = $survey->vessel->hydrostaticPoints()->orderBy('draft_m')->get()->toArray();
         DB::transaction(function () use ($survey, $data, $results): void {
             $survey->update([
                 'calculation_results' => $results,
@@ -201,10 +240,12 @@ class SurveyController extends Controller
             'suggested_reading_m' => ['nullable', 'numeric', 'between:0,30'],
             'confidence' => ['nullable', 'numeric', 'between:0,100'],
             'model_version' => ['nullable', 'string', 'max:120'],
+            'extraction_metadata' => ['nullable', 'array'],
             'source' => ['nullable', 'in:camera,manual,import'],
         ]);
         $survey = SurveyRecord::findOrFail($data['survey_id']);
         $this->ensureCanAccess($request, $survey);
+        if ($survey->status === 'approved') throw new HttpException(409, 'Approved observation records are immutable.');
 
         $observation = DraftReadingObservation::find($data['id']);
         if ($observation) {
@@ -231,6 +272,7 @@ class SurveyController extends Controller
     public function uploadObservationMedia(Request $request, SurveyRecord $survey, DraftReadingObservation $observation): JsonResponse
     {
         $this->ensureCanAccess($request, $survey);
+        if ($survey->status === 'approved') throw new HttpException(409, 'Approved survey records are immutable. Create a new survey for corrections.');
         if ($observation->survey_id !== $survey->id) {
             throw new HttpException(422, 'Observation does not belong to this survey.');
         }
@@ -259,10 +301,11 @@ class SurveyController extends Controller
             'station' => ['required', 'in:FP,FS,MP,MS,AP,AS'],
             'action' => ['required', 'in:accepted,corrected,rejected'],
             'reviewed_reading_m' => ['required_unless:action,rejected', 'nullable', 'numeric', 'between:0,30'],
-            'correction_reason' => ['nullable', 'string', 'max:500'],
+            'correction_reason' => ['required_if:action,corrected', 'nullable', 'string', 'min:3', 'max:500'],
             'reviewed_at' => ['nullable', 'date'],
         ]);
         $survey = $observation->survey;
+        if ($survey->status === 'approved') throw new HttpException(409, 'Approved observations are immutable.');
 
         if ($observation->station !== $data['station']) {
             throw new HttpException(422, 'Observation station cannot be changed during review.');
@@ -283,6 +326,13 @@ class SurveyController extends Controller
                 ],
             );
 
+            if ($event->survey_id !== $survey->id || $event->observation_id !== $observation->id || $event->station !== $observation->station ||
+                $event->action !== $data['action'] || (float)$event->reviewed_reading_m !== (float)($data['reviewed_reading_m'] ?? 0) ||
+                (string)$event->reviewer_id !== (string)$request->user()->id) {
+                throw new HttpException(409, 'Review ID already exists with different data.');
+            }
+            if (!$event->wasRecentlyCreated) return $event;
+            $this->invalidateChangedReading($survey, $event, $observation);
             if ($event->action !== 'rejected' && $event->reviewed_reading_m !== null) {
                 DraftReading::updateOrCreate(
                     ['survey_id' => $survey->id, 'station' => $observation->station],
@@ -320,12 +370,13 @@ class SurveyController extends Controller
             'station' => ['required', 'in:FP,FS,MP,MS,AP,AS'],
             'action' => ['required', 'in:accepted,corrected,rejected'],
             'reviewed_reading_m' => ['required_unless:action,rejected', 'nullable', 'numeric', 'between:0,30'],
-            'correction_reason' => ['nullable', 'string', 'max:500'],
+            'correction_reason' => ['required_if:action,corrected', 'nullable', 'string', 'min:3', 'max:500'],
             'reviewed_at' => ['required', 'date'],
         ]);
         $survey = SurveyRecord::findOrFail($data['survey_id']);
         $observation = DraftReadingObservation::findOrFail($data['observation_id']);
         $this->ensureCanAccess($request, $survey);
+        if ($survey->status === 'approved') throw new HttpException(409, 'Approved observation records are immutable.');
         if ($observation->survey_id !== $survey->id || $observation->station !== $data['station']) {
             throw new HttpException(422, 'Review scope does not match the observation.');
         }
@@ -344,6 +395,13 @@ class SurveyController extends Controller
                     'reviewed_at' => $data['reviewed_at'],
                 ],
             );
+            if ($event->survey_id !== $survey->id || $event->observation_id !== $observation->id || $event->station !== $observation->station ||
+                $event->action !== $data['action'] || (float)$event->reviewed_reading_m !== (float)($data['reviewed_reading_m'] ?? 0) ||
+                (string)$event->reviewer_id !== (string)$request->user()->id) {
+                throw new HttpException(409, 'Review ID already exists with different data.');
+            }
+            if (!$event->wasRecentlyCreated) return $event;
+            $this->invalidateChangedReading($survey, $event, $observation);
             if ($event->action !== 'rejected' && $event->reviewed_reading_m !== null) {
                 DraftReading::updateOrCreate(
                     ['survey_id' => $survey->id, 'station' => $observation->station],
@@ -375,11 +433,10 @@ class SurveyController extends Controller
         if ($survey->calculation_results === null) {
             throw new HttpException(422, 'A completed draft survey calculation is required before approval.');
         }
-        $survey->update([
-            'status' => 'approved',
-            'reviewed_at' => now(),
-            'reviewed_by' => $request->user()->id,
-        ]);
+        DB::transaction(function () use ($survey, $request): void {
+            $survey->update(['status'=>'approved', 'reviewed_at'=>now(), 'reviewed_by'=>$request->user()->id]);
+            $survey->update(['approved_report'=>app(\App\Services\SurveyReport::class)->document($survey)]);
+        });
 
         return response()->json(['survey' => $survey->fresh()->load(['vessel', 'readings'])]);
     }
@@ -433,18 +490,42 @@ class SurveyController extends Controller
         ]);
     }
 
+    private function clearCalculation(SurveyRecord $survey): void
+    {
+        $payload=$survey->payload ?? [];
+        $payload['last_calculation_inputs']=$survey->calculation_results['calculation_inputs'] ?? ($payload['last_calculation_inputs'] ?? null);
+        $survey->update(['calculation_results'=>null, 'calculation_version'=>null, 'payload'=>$payload]);
+    }
+
+    private function invalidateChangedReading(SurveyRecord $survey, DraftReadingReviewEvent $event, DraftReadingObservation $observation): void
+    {
+        $reading = $survey->readings()->where('station', $observation->station)->first();
+        if ($event->action === 'rejected') {
+            if ($reading && $reading->observation_id === $observation->id) {
+                $reading->delete(); $this->clearCalculation($survey);
+            }
+            return;
+        }
+        if ($event->reviewed_reading_m !== null && (!$reading || round((float)$reading->reading_m,3) !== round((float)$event->reviewed_reading_m,3))) {
+            $this->clearCalculation($survey);
+        }
+    }
+
     private function scopeForUser(Builder $query, Request $request): void
     {
-        // Survey history is shared across active surveyors so that a user
-        // taking over the same vessel can review the previous survey.
-        // Mutating endpoints still use ensureCanAccess below.
+        if ($request->user()->isAdmin()) return;
+        $user = $request->user();
+        $query->where(function (Builder $q) use ($user): void {
+            $q->where('created_by', $user->id);
+            if ($user->default_vessel_id) $q->orWhere('vessel_id', $user->default_vessel_id);
+        });
     }
 
     private function ensureCanRead(Request $request, SurveyRecord $survey): void
     {
-        if (! $request->user()->is_active) {
-            throw new HttpException(403, 'Your account is inactive.');
-        }
+        $query = SurveyRecord::query()->whereKey($survey->id);
+        $this->scopeForUser($query, $request);
+        if (! $query->exists()) throw new HttpException(403, 'This survey is outside your vessel assignment.');
     }
 
     private function ensureCanAccess(Request $request, SurveyRecord $survey): void

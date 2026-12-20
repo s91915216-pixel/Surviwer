@@ -124,11 +124,11 @@ class DraftSurveyCalculator {
     double? density,
   }) {
     _requireFinite(profile.lbp, 'LBP');
-    if (profile.lbp == 0) {
+    if (profile.lbp <= 0) {
       throw ArgumentError.value(profile.lbp, 'LBP', 'must not be zero');
     }
     _requireFinite(profile.lbm, 'LBM');
-    if (profile.lbm == 0) {
+    if (profile.lbm <= 0) {
       throw ArgumentError.value(profile.lbm, 'LBM', 'must not be zero');
     }
 
@@ -142,6 +142,56 @@ class DraftSurveyCalculator {
       );
     }
 
+    for (final value in [
+      profile.lightShip,
+      profile.forwardMarkDistance,
+      profile.midMarkDistance,
+      profile.aftMarkDistance,
+    ]) {
+      _requireFinite(value, 'Ship particulars');
+    }
+    if (profile.lightShip <= 0)
+      throw ArgumentError('Lightship must be positive.');
+    for (final value in [
+      readings.forwardPort,
+      readings.forwardStarboard,
+      readings.midPort,
+      readings.midStarboard,
+      readings.aftPort,
+      readings.aftStarboard,
+    ]) {
+      if (!value.isFinite || value < 0 || value > 30)
+        throw ArgumentError(
+          'Draft reading must be finite and between 0 and 30 m.',
+        );
+    }
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
+      if (![
+            p.draft,
+            p.displacement,
+            p.lcf,
+            p.tpc,
+            p.mctc,
+          ].every((v) => v.isFinite) ||
+          p.draft <= 0 ||
+          p.displacement < 0 ||
+          p.tpc <= 0 ||
+          p.mctc <= 0 ||
+          (i > 0 &&
+              (p.draft <= points[i - 1].draft ||
+                  p.displacement < points[i - 1].displacement))) {
+        throw ArgumentError(
+          'Invalid hydrostatic table: finite fields, unique drafts and increasing displacement required.',
+        );
+      }
+    }
+    if (density != null && (!density.isFinite || density < 0.5 || density > 2))
+      throw ArgumentError('Invalid water density.');
+    for (final value in deductables) {
+      if (!value.isFinite || value < 0)
+        throw ArgumentError('Invalid deductable.');
+    }
     final meanForwardRaw = readings.meanForward;
     final meanMidRaw = readings.meanMid;
     final meanAftRaw = readings.meanAft;

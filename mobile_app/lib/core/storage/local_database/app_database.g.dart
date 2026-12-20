@@ -1801,6 +1801,17 @@ class $DraftReadingObservationsTable extends DraftReadingObservations
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _extractionMetadataJsonMeta =
+      const VerificationMeta('extractionMetadataJson');
+  @override
+  late final GeneratedColumn<String> extractionMetadataJson =
+      GeneratedColumn<String>(
+        'extraction_metadata_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _sourceMeta = const VerificationMeta('source');
   @override
   late final GeneratedColumn<String> source = GeneratedColumn<String>(
@@ -1834,6 +1845,7 @@ class $DraftReadingObservationsTable extends DraftReadingObservations
     suggestedReading,
     confidence,
     modelVersion,
+    extractionMetadataJson,
     source,
     createdAt,
   ];
@@ -1932,6 +1944,15 @@ class $DraftReadingObservationsTable extends DraftReadingObservations
         ),
       );
     }
+    if (data.containsKey('extraction_metadata_json')) {
+      context.handle(
+        _extractionMetadataJsonMeta,
+        extractionMetadataJson.isAcceptableOrUnknown(
+          data['extraction_metadata_json']!,
+          _extractionMetadataJsonMeta,
+        ),
+      );
+    }
     if (data.containsKey('source')) {
       context.handle(
         _sourceMeta,
@@ -2004,6 +2025,10 @@ class $DraftReadingObservationsTable extends DraftReadingObservations
         DriftSqlType.string,
         data['${effectivePrefix}model_version'],
       ),
+      extractionMetadataJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}extraction_metadata_json'],
+      ),
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source'],
@@ -2034,6 +2059,7 @@ class DraftReadingObservation extends DataClass
   final double? suggestedReading;
   final double? confidence;
   final String? modelVersion;
+  final String? extractionMetadataJson;
   final String source;
   final DateTime createdAt;
   const DraftReadingObservation({
@@ -2048,6 +2074,7 @@ class DraftReadingObservation extends DataClass
     this.suggestedReading,
     this.confidence,
     this.modelVersion,
+    this.extractionMetadataJson,
     required this.source,
     required this.createdAt,
   });
@@ -2078,6 +2105,11 @@ class DraftReadingObservation extends DataClass
     }
     if (!nullToAbsent || modelVersion != null) {
       map['model_version'] = Variable<String>(modelVersion);
+    }
+    if (!nullToAbsent || extractionMetadataJson != null) {
+      map['extraction_metadata_json'] = Variable<String>(
+        extractionMetadataJson,
+      );
     }
     map['source'] = Variable<String>(source);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -2111,6 +2143,9 @@ class DraftReadingObservation extends DataClass
       modelVersion: modelVersion == null && nullToAbsent
           ? const Value.absent()
           : Value(modelVersion),
+      extractionMetadataJson: extractionMetadataJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(extractionMetadataJson),
       source: Value(source),
       createdAt: Value(createdAt),
     );
@@ -2133,6 +2168,9 @@ class DraftReadingObservation extends DataClass
       suggestedReading: serializer.fromJson<double?>(json['suggestedReading']),
       confidence: serializer.fromJson<double?>(json['confidence']),
       modelVersion: serializer.fromJson<String?>(json['modelVersion']),
+      extractionMetadataJson: serializer.fromJson<String?>(
+        json['extractionMetadataJson'],
+      ),
       source: serializer.fromJson<String>(json['source']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -2152,6 +2190,9 @@ class DraftReadingObservation extends DataClass
       'suggestedReading': serializer.toJson<double?>(suggestedReading),
       'confidence': serializer.toJson<double?>(confidence),
       'modelVersion': serializer.toJson<String?>(modelVersion),
+      'extractionMetadataJson': serializer.toJson<String?>(
+        extractionMetadataJson,
+      ),
       'source': serializer.toJson<String>(source),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -2169,6 +2210,7 @@ class DraftReadingObservation extends DataClass
     Value<double?> suggestedReading = const Value.absent(),
     Value<double?> confidence = const Value.absent(),
     Value<String?> modelVersion = const Value.absent(),
+    Value<String?> extractionMetadataJson = const Value.absent(),
     String? source,
     DateTime? createdAt,
   }) => DraftReadingObservation(
@@ -2185,6 +2227,9 @@ class DraftReadingObservation extends DataClass
         : this.suggestedReading,
     confidence: confidence.present ? confidence.value : this.confidence,
     modelVersion: modelVersion.present ? modelVersion.value : this.modelVersion,
+    extractionMetadataJson: extractionMetadataJson.present
+        ? extractionMetadataJson.value
+        : this.extractionMetadataJson,
     source: source ?? this.source,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -2215,6 +2260,9 @@ class DraftReadingObservation extends DataClass
       modelVersion: data.modelVersion.present
           ? data.modelVersion.value
           : this.modelVersion,
+      extractionMetadataJson: data.extractionMetadataJson.present
+          ? data.extractionMetadataJson.value
+          : this.extractionMetadataJson,
       source: data.source.present ? data.source.value : this.source,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -2234,6 +2282,7 @@ class DraftReadingObservation extends DataClass
           ..write('suggestedReading: $suggestedReading, ')
           ..write('confidence: $confidence, ')
           ..write('modelVersion: $modelVersion, ')
+          ..write('extractionMetadataJson: $extractionMetadataJson, ')
           ..write('source: $source, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -2253,6 +2302,7 @@ class DraftReadingObservation extends DataClass
     suggestedReading,
     confidence,
     modelVersion,
+    extractionMetadataJson,
     source,
     createdAt,
   );
@@ -2271,6 +2321,7 @@ class DraftReadingObservation extends DataClass
           other.suggestedReading == this.suggestedReading &&
           other.confidence == this.confidence &&
           other.modelVersion == this.modelVersion &&
+          other.extractionMetadataJson == this.extractionMetadataJson &&
           other.source == this.source &&
           other.createdAt == this.createdAt);
 }
@@ -2288,6 +2339,7 @@ class DraftReadingObservationsCompanion
   final Value<double?> suggestedReading;
   final Value<double?> confidence;
   final Value<String?> modelVersion;
+  final Value<String?> extractionMetadataJson;
   final Value<String> source;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
@@ -2303,6 +2355,7 @@ class DraftReadingObservationsCompanion
     this.suggestedReading = const Value.absent(),
     this.confidence = const Value.absent(),
     this.modelVersion = const Value.absent(),
+    this.extractionMetadataJson = const Value.absent(),
     this.source = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2319,6 +2372,7 @@ class DraftReadingObservationsCompanion
     this.suggestedReading = const Value.absent(),
     this.confidence = const Value.absent(),
     this.modelVersion = const Value.absent(),
+    this.extractionMetadataJson = const Value.absent(),
     required String source,
     required DateTime createdAt,
     this.rowid = const Value.absent(),
@@ -2340,6 +2394,7 @@ class DraftReadingObservationsCompanion
     Expression<double>? suggestedReading,
     Expression<double>? confidence,
     Expression<String>? modelVersion,
+    Expression<String>? extractionMetadataJson,
     Expression<String>? source,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
@@ -2356,6 +2411,8 @@ class DraftReadingObservationsCompanion
       if (suggestedReading != null) 'suggested_reading': suggestedReading,
       if (confidence != null) 'confidence': confidence,
       if (modelVersion != null) 'model_version': modelVersion,
+      if (extractionMetadataJson != null)
+        'extraction_metadata_json': extractionMetadataJson,
       if (source != null) 'source': source,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
@@ -2374,6 +2431,7 @@ class DraftReadingObservationsCompanion
     Value<double?>? suggestedReading,
     Value<double?>? confidence,
     Value<String?>? modelVersion,
+    Value<String?>? extractionMetadataJson,
     Value<String>? source,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
@@ -2390,6 +2448,8 @@ class DraftReadingObservationsCompanion
       suggestedReading: suggestedReading ?? this.suggestedReading,
       confidence: confidence ?? this.confidence,
       modelVersion: modelVersion ?? this.modelVersion,
+      extractionMetadataJson:
+          extractionMetadataJson ?? this.extractionMetadataJson,
       source: source ?? this.source,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
@@ -2432,6 +2492,11 @@ class DraftReadingObservationsCompanion
     if (modelVersion.present) {
       map['model_version'] = Variable<String>(modelVersion.value);
     }
+    if (extractionMetadataJson.present) {
+      map['extraction_metadata_json'] = Variable<String>(
+        extractionMetadataJson.value,
+      );
+    }
     if (source.present) {
       map['source'] = Variable<String>(source.value);
     }
@@ -2458,6 +2523,7 @@ class DraftReadingObservationsCompanion
           ..write('suggestedReading: $suggestedReading, ')
           ..write('confidence: $confidence, ')
           ..write('modelVersion: $modelVersion, ')
+          ..write('extractionMetadataJson: $extractionMetadataJson, ')
           ..write('source: $source, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
@@ -4750,6 +4816,7 @@ typedef $$DraftReadingObservationsTableCreateCompanionBuilder =
       Value<double?> suggestedReading,
       Value<double?> confidence,
       Value<String?> modelVersion,
+      Value<String?> extractionMetadataJson,
       required String source,
       required DateTime createdAt,
       Value<int> rowid,
@@ -4767,6 +4834,7 @@ typedef $$DraftReadingObservationsTableUpdateCompanionBuilder =
       Value<double?> suggestedReading,
       Value<double?> confidence,
       Value<String?> modelVersion,
+      Value<String?> extractionMetadataJson,
       Value<String> source,
       Value<DateTime> createdAt,
       Value<int> rowid,
@@ -4833,6 +4901,11 @@ class $$DraftReadingObservationsTableFilterComposer
 
   ColumnFilters<String> get modelVersion => $composableBuilder(
     column: $table.modelVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get extractionMetadataJson => $composableBuilder(
+    column: $table.extractionMetadataJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4911,6 +4984,11 @@ class $$DraftReadingObservationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get extractionMetadataJson => $composableBuilder(
+    column: $table.extractionMetadataJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get source => $composableBuilder(
     column: $table.source,
     builder: (column) => ColumnOrderings(column),
@@ -4973,6 +5051,11 @@ class $$DraftReadingObservationsTableAnnotationComposer
 
   GeneratedColumn<String> get modelVersion => $composableBuilder(
     column: $table.modelVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get extractionMetadataJson => $composableBuilder(
+    column: $table.extractionMetadataJson,
     builder: (column) => column,
   );
 
@@ -5040,6 +5123,7 @@ class $$DraftReadingObservationsTableTableManager
                 Value<double?> suggestedReading = const Value.absent(),
                 Value<double?> confidence = const Value.absent(),
                 Value<String?> modelVersion = const Value.absent(),
+                Value<String?> extractionMetadataJson = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -5055,6 +5139,7 @@ class $$DraftReadingObservationsTableTableManager
                 suggestedReading: suggestedReading,
                 confidence: confidence,
                 modelVersion: modelVersion,
+                extractionMetadataJson: extractionMetadataJson,
                 source: source,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -5072,6 +5157,7 @@ class $$DraftReadingObservationsTableTableManager
                 Value<double?> suggestedReading = const Value.absent(),
                 Value<double?> confidence = const Value.absent(),
                 Value<String?> modelVersion = const Value.absent(),
+                Value<String?> extractionMetadataJson = const Value.absent(),
                 required String source,
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
@@ -5087,6 +5173,7 @@ class $$DraftReadingObservationsTableTableManager
                 suggestedReading: suggestedReading,
                 confidence: confidence,
                 modelVersion: modelVersion,
+                extractionMetadataJson: extractionMetadataJson,
                 source: source,
                 createdAt: createdAt,
                 rowid: rowid,

@@ -37,7 +37,14 @@ class SurveySuccessPage extends ConsumerWidget {
         actions: [
           IconButton(
             onPressed: () async {
-              await ref.read(activeSurveyProvider.notifier).submitSurvey();
+              try {
+                await ref.read(activeSurveyProvider.notifier).submitSurvey();
+              } catch (error) {
+                if (context.mounted)
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Save failed. Retry: $error')),
+                  );
+              }
             },
             icon: const Icon(Icons.sync_rounded, size: 24),
             tooltip: 'Sync',
@@ -85,8 +92,10 @@ class SurveySuccessPage extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      const Text(
-                        'Survey Submitted\nSuccessfully',
+                      Text(
+                        survey.isSyncedToServer
+                            ? 'Survey submitted to server'
+                            : 'Saved on this device — sync pending',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.textPrimary,

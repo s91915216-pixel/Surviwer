@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'id', 'survey_id', 'station', 'captured_at', 'image_path', 'media_type', 'video_path',
     'image_sha256', 'raw_ocr_text', 'suggested_reading_m', 'confidence',
-    'model_version', 'source', 'created_by',
+    'model_version', 'source', 'created_by', 'extraction_metadata',
 ])]
 class DraftReadingObservation extends Model
 {
@@ -24,6 +24,7 @@ class DraftReadingObservation extends Model
             'captured_at' => 'datetime',
             'suggested_reading_m' => 'decimal:3',
             'confidence' => 'decimal:3',
+            'extraction_metadata' => 'array',
         ];
     }
 

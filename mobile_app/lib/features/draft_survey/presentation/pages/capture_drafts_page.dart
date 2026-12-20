@@ -1,3 +1,5 @@
+import '../../domain/services/draft_stability.dart';
+import '../../../../app/config/app_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,14 +20,14 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
   int _activeStationIndex = 0;
   bool _isProcessingOcr = false;
   final ImagePicker _picker = ImagePicker();
-  final Map<String, List<double>> _samplesByStation = {};
+  final Map<String, DraftStability> _windows = {};
 
   List<_DraftStation> get _stations {
     final starboard =
         ref.read(activeSurveyProvider).alongsideSide == 'starboard';
     final codes = starboard
-        ? const ['FS', 'MS', 'AS', 'MP']
-        : const ['FP', 'MP', 'AP', 'MS'];
+        ? const ['FS', 'MS', 'AS', 'FP', 'MP', 'AP']
+        : const ['FP', 'MP', 'AP', 'FS', 'MS', 'AS'];
     return codes
         .asMap()
         .entries
@@ -38,7 +40,7 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
               ? 'Aft'
               : 'Mid';
           return _DraftStation(
-            stepText: '${entry.key + 1} OF 4',
+            stepText: '${entry.key + 1} OF 6',
             title: '$area - $side ($code)',
             code: code,
             pinFraction: area == 'Aft'
@@ -65,41 +67,42 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
       setState(() => _isProcessingOcr = true);
       final ocrResult = await ref
           .read(draftOcrServiceProvider)
-          .analyzeImage(file.path);
+          .analyzeImage(file.path, stationCode: currentStation.code);
 
       if (!mounted) return;
       setState(() => _isProcessingOcr = false);
 
       final parsed = ocrResult.parsedReading;
-      final samples = _samplesByStation.putIfAbsent(
+      final window = _windows.putIfAbsent(
         currentStation.code,
-        () => [],
+        () => DraftStability(toleranceM: AppConfig.draftStabilityToleranceM),
       );
       if (parsed != null) {
-        samples.add(parsed);
-        final recent = samples.length >= 3
-            ? samples.sublist(samples.length - 3)
-            : samples;
-        final stable =
-            recent.length >= 3 &&
-            (recent.reduce((a, b) => a > b ? a : b) -
-                        recent.reduce((a, b) => a < b ? a : b))
-                    .abs() <=
-                0.03;
-        if (samples.length < 3 || (!stable && samples.length < 6)) {
+        window.add(
+          DraftSample(
+            parsed,
+            DateTime.now(),
+            confidence: ocrResult.confidence > 0
+                ? ocrResult.confidence / 100
+                : null,
+          ),
+        );
+        final samples = window.samples.map((sample) => sample.value).toList();
+        final stable = window.isStable;
+        if (!stable) {
           if (mounted) {
             setState(() {});
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  'Sample ${samples.length} captured. Repeat until three successive readings match within 0.03 m.',
+                  'Sample ${samples.length} captured at ${DateTime.now().toLocal()}. ${window.rejected.length} rejected. Repeat until three readings agree within ${window.toleranceM} m.',
                 ),
               ),
             );
           }
           return;
         }
-        final mean = samples.reduce((a, b) => a + b) / samples.length;
+        final mean = window.mean!;
         final saved = await context.pushNamed<bool>(
           RouteNames.detectedReading,
           extra: {
@@ -110,11 +113,12 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
             'imagePath': ocrResult.imagePath,
             'imageSha256': ocrResult.imageSha256,
             'rawOcrText': ocrResult.rawOcrText,
+            'extractionMetadata': ocrResult.extractionMetadata,
             'sampleReadings': List<double>.from(samples),
           },
         );
         if (saved == true && mounted) {
-          _samplesByStation.remove(currentStation.code);
+          _windows.remove(currentStation.code);
           if (_activeStationIndex < stations.length - 1) {
             setState(() => _activeStationIndex++);
           } else {
@@ -136,6 +140,7 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
           'imagePath': ocrResult.imagePath,
           'imageSha256': ocrResult.imageSha256,
           'rawOcrText': ocrResult.rawOcrText,
+          'extractionMetadata': ocrResult.extractionMetadata,
         },
       );
 
@@ -178,7 +183,10 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
     final surveyState = ref.watch(activeSurveyProvider);
     final stations = _stations;
     final currentSamples =
-        _samplesByStation[currentStation.code] ?? const <double>[];
+        _windows[currentStation.code]?.samples
+            .map((sample) => sample.value)
+            .toList() ??
+        const <double>[];
     final capturedCount = stations
         .where((s) => surveyState.readings.containsKey(s.code))
         .length;

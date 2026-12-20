@@ -14,7 +14,7 @@ use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable([
     'name', 'email', 'username', 'phone', 'profile_description', 'photo_url', 'base_port', 'default_vessel_id',
-    'password', 'role', 'is_active',
+    'password', 'role', 'is_active', 'approval_status',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable

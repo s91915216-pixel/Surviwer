@@ -1,0 +1,12 @@
+const {execFileSync} = require('node:child_process');
+const assert = require('node:assert/strict');
+const [apk, apksigner, apkanalyzer, expectedId] = process.argv.slice(2);
+assert.ok(apk && apksigner && apkanalyzer && expectedId, 'Usage: node verify_release_artifact.cjs APK APKSIGNER APKANALYZER EXPECTED_APPLICATION_ID');
+assert.ok(!expectedId.startsWith('com.example.'), 'A registered production application ID is required.');
+const certificate = execFileSync(apksigner, ['verify','--verbose','--print-certs',apk], {encoding:'utf8'});
+assert.ok(!/CN=Android Debug|androiddebugkey/i.test(certificate), 'Debug-signed release artifacts are forbidden.');
+const applicationId = execFileSync(apkanalyzer, ['manifest','application-id',apk], {encoding:'utf8'}).trim();
+assert.equal(applicationId, expectedId, 'Artifact application ID must match the registered store identity.');
+const debuggable = execFileSync(apkanalyzer, ['manifest','debuggable',apk], {encoding:'utf8'}).trim();
+assert.equal(debuggable, 'false', 'Release artifacts must not be debuggable.');
+console.log('Release certificate, application ID and debuggable flag passed.');

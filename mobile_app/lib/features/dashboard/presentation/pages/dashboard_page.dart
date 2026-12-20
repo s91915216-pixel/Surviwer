@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart' show CancelToken;
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -12,6 +14,7 @@ import '../../../../app/theme/app_spacing.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/storage/local_database/database_provider.dart';
+import '../../../../core/storage/account_retention.dart';
 import '../../../draft_survey/presentation/providers/active_survey_provider.dart';
 
 class DashboardPage extends ConsumerStatefulWidget {
@@ -25,8 +28,19 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   List<_RecentSurvey> _recentSurveys = const [];
   Map<String, dynamic> _user = const {};
   bool _isLoading = true;
+  bool _loggingOut = false;
   String _searchQuery = '';
   bool _sortAscending = false;
+  Timer? _searchDebounce;
+  CancelToken? _requestToken;
+  int _requestVersion = 0;
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _requestToken?.cancel();
+    _requestVersion++;
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -47,7 +61,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         );
       }
     } catch (error) {
-      if (error is ApiException && error.statusCode != null) {
+      if (error is ApiException &&
+          (error.statusCode == 401 || error.statusCode == 403)) {
         await ref.read(apiClientProvider).clearAccessToken();
         await ref.read(apiClientProvider).clearCachedUser();
         if (mounted) context.goNamed(RouteNames.home);
@@ -55,7 +70,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       }
       final cached = await ref.read(apiClientProvider).readCachedUser();
       if (mounted) {
-        if (cached != null) {
+        if (cached != null &&
+            await ref.read(apiClientProvider).hasValidOfflineSession()) {
           setState(() => _user = cached);
         } else {
           context.goNamed(RouteNames.home);
@@ -65,17 +81,64 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   }
 
   Future<void> _logout() async {
+    if (_loggingOut) return;
+    setState(() => _loggingOut = true);
     try {
-      await ref.read(apiClientProvider).post<dynamic>('/api/v1/auth/logout');
-    } catch (_) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Log out and clear this device?'),
+          content: const Text(
+            'Local survey drafts, pending uploads and retained evidence will be removed. Sync pending records first if you need to keep them. Server records remain available.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Log out and clear'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      try {
+        await clearAccountData(ref.read(appDatabaseProvider));
+      } catch (error) {
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Device data could not be cleared. Retry logout: $error',
+              ),
+            ),
+          );
+        return;
+      }
+      try {
+        await ref
+            .read(apiClientProvider)
+            .post<dynamic>('/api/v1/auth/logout')
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {
+      } finally {
+        await ref.read(apiClientProvider).clearAccessToken();
+        await ref.read(apiClientProvider).clearCachedUser();
+        ref.invalidate(activeSurveyProvider);
+        if (mounted) context.goNamed(RouteNames.home);
+      }
     } finally {
-      await ref.read(apiClientProvider).clearAccessToken();
-      await ref.read(apiClientProvider).clearCachedUser();
-      if (mounted) context.goNamed(RouteNames.home);
+      if (mounted) setState(() => _loggingOut = false);
     }
   }
 
   Future<void> _loadRecentSurveys() async {
+    final version = ++_requestVersion;
+    _requestToken?.cancel();
+    final requestToken = CancelToken();
+    _requestToken = requestToken;
     setState(() => _isLoading = true);
     try {
       await ref.read(activeSurveyProvider.notifier).syncPendingSurveys();
@@ -84,6 +147,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       final api = ref.read(apiClientProvider);
       final res = await api.get<Map<String, dynamic>>(
         '/api/v1/surveys',
+        cancelToken: requestToken,
         queryParameters: {
           'per_page': 50,
           if (_searchQuery.trim().isNotEmpty) 'search': _searchQuery.trim(),
@@ -106,17 +170,20 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         );
       }).toList();
 
-      if (mounted) {
+      if (mounted && version == _requestVersion) {
         setState(() {
           _recentSurveys = mapped;
           _isLoading = false;
         });
       }
     } catch (error) {
-      if (error is ApiException && error.statusCode != null) {
+      if (error is RequestCancelledException) return;
+      if (error is ApiException &&
+          (error.statusCode == 401 || error.statusCode == 403)) {
         await ref.read(apiClientProvider).clearAccessToken();
         await ref.read(apiClientProvider).clearCachedUser();
-        if (mounted) context.goNamed(RouteNames.home);
+        if (mounted && version == _requestVersion)
+          context.goNamed(RouteNames.home);
         return;
       }
       try {
@@ -143,14 +210,15 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             status: row.status,
           );
         }).toList();
-        if (mounted) {
+        if (mounted && version == _requestVersion) {
           setState(() {
             _recentSurveys = mapped;
             _isLoading = false;
           });
         }
       } catch (_) {
-        if (mounted) setState(() => _isLoading = false);
+        if (mounted && version == _requestVersion)
+          setState(() => _isLoading = false);
       }
     }
   }
@@ -166,7 +234,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         content: Text(
           count > 0
               ? 'Synced $count offline survey(s) to server.'
-              : 'All surveys are up to date.',
+              : 'Sync checked. Open Pending synchronization to review any remaining records.',
         ),
       ),
     );
@@ -213,12 +281,17 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         ),
         actions: [
           IconButton(
+            onPressed: () => context.push('/sync-status'),
+            tooltip: 'Pending sync and errors',
+            icon: const Icon(Icons.sync_problem),
+          ),
+          IconButton(
             onPressed: () => context.pushNamed(RouteNames.profile),
             tooltip: 'Profile',
             icon: const Icon(Icons.person_outline_rounded, size: 22),
           ),
           IconButton(
-            onPressed: _logout,
+            onPressed: _loggingOut ? null : _logout,
             tooltip: 'Log out',
             icon: const Icon(Icons.logout_rounded, size: 22),
           ),
@@ -261,7 +334,13 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                     TextField(
                       onChanged: (value) {
                         setState(() => _searchQuery = value);
-                        _loadRecentSurveys();
+                        _requestVersion++;
+                        _requestToken?.cancel();
+                        _searchDebounce?.cancel();
+                        _searchDebounce = Timer(
+                          const Duration(milliseconds: 350),
+                          _loadRecentSurveys,
+                        );
                       },
                       decoration: InputDecoration(
                         hintText: 'Search ship, IMO, port or survey type',

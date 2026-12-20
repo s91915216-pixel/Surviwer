@@ -7,11 +7,30 @@ class ApiAuthRepository {
   ApiAuthRepository(this._apiClient);
 
   final ApiClient _apiClient;
+  DateTime? _lastOtpRequest;
+  void _identifier(String value) {
+    if (value.trim().length < 3 || value.length > 190)
+      throw const AuthException(
+        'Enter a valid email, username or mobile number.',
+      );
+  }
+
+  void _password(String value) {
+    if (value.length < 8 || value.trim().isEmpty)
+      throw const AuthException('Password must contain at least 8 characters.');
+  }
+
+  void _otp(String value) {
+    if (!RegExp(r'^\d{6}$').hasMatch(value.trim()))
+      throw const AuthException('Enter the 6-digit verification code.');
+  }
 
   Future<AuthenticatedUser> signIn({
     required String identifier,
     required String password,
   }) async {
+    _identifier(identifier);
+    if (password.isEmpty) throw const AuthException('Enter your password.');
     if (AppConfig.apiBaseUrl.isEmpty) {
       throw const AuthException(
         'The application server is not configured. Please contact support.',
@@ -35,8 +54,9 @@ class ApiAuthRepository {
           'The server returned an invalid login response.',
         );
       }
-      await _apiClient.saveAccessToken(token);
       await _apiClient.saveCachedUser(user);
+      await _apiClient.saveAccessToken(token);
+      sessionRevision.value++;
       return AuthenticatedUser(
         id: user['id'].toString(),
         email: user['email'] as String? ?? '',
@@ -56,6 +76,11 @@ class ApiAuthRepository {
     required String email,
     required String password,
   }) async {
+    _identifier(email);
+    _password(password);
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim()) ||
+        name.trim().isEmpty)
+      throw const AuthException('Enter your name and a valid email.');
     try {
       final response = await _apiClient.post<Map<String, dynamic>>(
         '/api/v1/auth/register',
@@ -74,8 +99,9 @@ class ApiAuthRepository {
           'The server returned an invalid registration response.',
         );
       }
-      await _apiClient.saveAccessToken(token);
       await _apiClient.saveCachedUser(user);
+      await _apiClient.saveAccessToken(token);
+      sessionRevision.value++;
       return AuthenticatedUser(
         id: user['id'].toString(),
         email: user['email'] as String? ?? '',
@@ -87,14 +113,30 @@ class ApiAuthRepository {
   }
 
   Future<void> signOut() async {
-    await _apiClient.clearAccessToken();
-    await _apiClient.clearCachedUser();
+    try {
+      await _apiClient
+          .post<dynamic>('/api/v1/auth/logout')
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Local logout must remain available without a network connection.
+    } finally {
+      await _apiClient.clearAccessToken();
+      await _apiClient.clearCachedUser();
+    }
   }
 
   Future<String> requestOtp({
     required String identifier,
     String purpose = 'login',
   }) async {
+    _identifier(identifier);
+    if (_lastOtpRequest != null &&
+        DateTime.now().difference(_lastOtpRequest!) <
+            const Duration(seconds: 60))
+      throw const AuthException(
+        'Wait 60 seconds before requesting another code.',
+      );
+    _lastOtpRequest = DateTime.now();
     final response = await _apiClient.post<Map<String, dynamic>>(
       '/api/v1/auth/request-otp',
       data: {'identifier': identifier.trim(), 'purpose': purpose},
@@ -113,6 +155,8 @@ class ApiAuthRepository {
     required String code,
     required String newPassword,
   }) async {
+    _otp(code);
+    _password(newPassword);
     await _apiClient.post<dynamic>(
       '/api/v1/auth/reset-password',
       data: {
@@ -127,6 +171,7 @@ class ApiAuthRepository {
     required String challengeId,
     required String code,
   }) async {
+    _otp(code);
     try {
       final response = await _apiClient.post<Map<String, dynamic>>(
         '/api/v1/auth/verify-otp',
@@ -144,8 +189,9 @@ class ApiAuthRepository {
           'The server returned an invalid OTP response.',
         );
       }
-      await _apiClient.saveAccessToken(token);
       await _apiClient.saveCachedUser(user);
+      await _apiClient.saveAccessToken(token);
+      sessionRevision.value++;
       return AuthenticatedUser(
         id: user['id'].toString(),
         email: user['email'] as String? ?? '',

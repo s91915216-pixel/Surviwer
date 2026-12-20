@@ -184,8 +184,14 @@ class AuthController extends Controller
                 'password' => ['The password is incorrect.'],
             ]);
         }
-        $user->tokens()->delete();
-        $user->delete();
+        if (\App\Models\SurveyRecord::withTrashed()->where('created_by', $user->id)->exists()) {
+            return response()->json(['message' => 'This account owns survey audit records. Contact an administrator for account deactivation and the retention process.'], 409);
+        }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user): void {
+            \App\Services\AdminAudit::deletion('account', (string) $user->id);
+            $user->tokens()->delete();
+            $user->delete();
+        });
 
         return response()->json(['deleted' => true]);
     }

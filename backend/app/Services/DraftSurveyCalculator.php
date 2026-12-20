@@ -22,6 +22,10 @@ class DraftSurveyCalculator
     ): array {
         $this->requirePositive($vessel->lbp_m, 'LBP');
         $this->requirePositive($vessel->lbm_m, 'LBM');
+        $this->requirePositive($vessel->lightship_mt, 'Lightship');
+        foreach (['forward_mark_distance_m', 'mid_mark_distance_m', 'aft_mark_distance_m'] as $field) {
+            if ($vessel->$field === null || !is_numeric($vessel->$field) || !is_finite((float) $vessel->$field)) throw new RuntimeException('Missing or invalid vessel mark distance: '.$field);
+        }
         $requiredStations = ['FP', 'FS', 'MP', 'MS', 'AP', 'AS'];
         foreach ($requiredStations as $station) {
             if (! array_key_exists($station, $readings)) {
@@ -53,6 +57,17 @@ class DraftSurveyCalculator
             throw new RuntimeException('The vessel has no usable hydrostatic table.');
         }
 
+        $previous = null;
+        foreach ($points as $point) {
+            foreach (['draft_m', 'displacement_mt', 'lcf_m', 'tpc_mt_per_cm', 'mtc_mt_m'] as $field) {
+                if ($point->$field === null || !is_numeric($point->$field) || !is_finite((float) $point->$field)) throw new RuntimeException('Invalid hydrostatic field: '.$field);
+            }
+            if ((float) $point->draft_m <= 0 || (float) $point->displacement_mt < 0 || (float) $point->tpc_mt_per_cm <= 0 || (float) $point->mtc_mt_m <= 0 ||
+                ($previous && ((float) $point->draft_m <= (float) $previous->draft_m || (float) $point->displacement_mt < (float) $previous->displacement_mt))) {
+                throw new RuntimeException('Hydrostatic table contains duplicate drafts or invalid/non-monotonic values.');
+            }
+            $previous = $point;
+        }
         $displacement = $this->interpolate($points, $quarterMeanDraft, 'displacement_mt');
         $lcf = $this->interpolate($points, $quarterMeanDraft, 'lcf_m');
         $tpc = $this->interpolate($points, $quarterMeanDraft, 'tpc_mt_per_cm');
@@ -69,7 +84,7 @@ class DraftSurveyCalculator
         $finalDisplacement = $trimCorrectedDisplacement + $densityCorrection;
         $totalDeductables = array_sum(array_map(fn ($value): float => (float) $value, $deductables));
         $netDisplacement = $finalDisplacement - $totalDeductables;
-        $cargoMt = $netDisplacement - (float) ($vessel->lightship_mt ?? 0);
+        $cargoMt = $netDisplacement - (float) $vessel->lightship_mt;
 
         return [
             'calculation_version' => self::VERSION,
@@ -135,7 +150,7 @@ class DraftSurveyCalculator
 
     private function requirePositive(mixed $value, string $field): void
     {
-        if ($value === null || (float) $value <= 0) {
+        if ($value === null || !is_numeric($value) || !is_finite((float) $value) || (float) $value <= 0) {
             throw new RuntimeException("{$field} must be greater than zero.");
         }
     }

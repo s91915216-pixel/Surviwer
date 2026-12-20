@@ -14,6 +14,9 @@
   <link rel="stylesheet" href="css/shared.css">
   <script src="js/auth.js"></script>
   <script src="js/admin-shell.js"></script>
+  <link rel="stylesheet" href="css/admin-review.css">
+  <script src="js/admin-utils.js"></script>
+  <script src="js/admin-ui.js"></script>
 </head>
 
 <body>
@@ -78,7 +81,7 @@
                 <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
                 <path d="M16 3.13a4 4 0 0 1 0 7.75" />
               </svg>
-              <span>Surveyors</span>
+              <span>Users &amp; Surveyors</span>
             </a>
           </li>
           <li>
@@ -97,7 +100,7 @@
                 <path
                   d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
               </svg>
-              <span>App & Sync Settings</span>
+              <span>Server Connection</span>
             </a>
           </li>
         </ul>
@@ -259,6 +262,7 @@
         const res = await auth.requestAll('/api/v1/vessels');
         vesselsCache = res.data || [];
         renderVessels(vesselsCache);
+        filterShips();
         updateVesselFilters(res.total || vesselsCache.length);
         hasLoadedVessels = true;
         auth.clearNotice('vesselDataNotice');
@@ -372,7 +376,7 @@
       }
 
       if (!name || !lbp || !lbm) {
-        alert('Ship Name, LBP, and LBM are required.');
+        AdminUI.notify('Ship Name, LBP, and LBM are required.');
         return;
       }
 
@@ -408,39 +412,41 @@
         closeModal();
         await loadVessels();
       } catch (err) {
-        alert(err.message || 'Could not save vessel.');
+        AdminUI.notify(err.message || 'Could not save vessel.');
       } finally {
         btn.disabled = false;
       }
     }
 
     async function deleteShip(id, name) {
-      if (!confirm('Delete vessel "' + name + '"?')) return;
+      if (!await AdminUI.confirm('Delete vessel "' + name + '"?')) return;
       try {
         await window.VesselSurveyAuth.request('/api/v1/vessels/' + encodeURIComponent(id), {
           method: 'DELETE',
         });
         await loadVessels();
+        AdminUI.notify('Deletion completed. An audit record was retained on the server.');
       } catch (err) {
-        alert(err.message || 'Could not delete vessel.');
+        AdminUI.notify(err.message || 'Could not delete vessel.');
       }
     }
 
+    let fleetStatus = 'all';
     function filterShips() {
       const q = document.getElementById('shipSearch').value.toLowerCase();
-      const rows = document.querySelectorAll('#vesselsBody tr');
-      rows.forEach(r => {
-        r.style.display = r.innerText.toLowerCase().includes(q) ? '' : 'none';
+      let count = 0;
+      document.querySelectorAll('#vesselsBody tr[data-status]').forEach(row => {
+        const match = row.innerText.toLowerCase().includes(q) && (fleetStatus === 'all' || row.dataset.status === fleetStatus);
+        row.hidden = !match; row.style.display = match ? '' : 'none'; if (match) count++;
       });
+      let status = document.getElementById('fleetResultCount');
+      if (!status) { status = document.createElement('p'); status.id = 'fleetResultCount'; status.setAttribute('role', 'status'); document.getElementById('shipSearch').after(status); }
+      status.textContent = count ? count + ' matching vessel(s)' : 'No vessels match the selected filters.';
     }
-
     function setFilter(filter, btn) {
+      fleetStatus = filter;
       document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
-      btn.classList.add('active');
-      const rows = document.querySelectorAll('#vesselsBody tr');
-      rows.forEach(row => {
-        row.style.display = (filter === 'all' || row.getAttribute('data-status') === filter) ? '' : 'none';
-      });
+      btn.classList.add('active'); filterShips();
     }
 
     document.getElementById('vesselsBody').addEventListener('click', function (event) {

@@ -14,6 +14,7 @@ class DraftReadingObservation {
     this.suggestedReading,
     this.confidence,
     this.modelVersion,
+    this.extractionMetadata,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? capturedAt;
 
@@ -28,6 +29,7 @@ class DraftReadingObservation {
   final double? suggestedReading;
   final double? confidence;
   final String? modelVersion;
+  final Map<String, dynamic>? extractionMetadata;
   final String source;
   final DateTime createdAt;
 }

@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as path;
 
 import 'package:drift/drift.dart';
 
@@ -15,6 +18,24 @@ class DraftReadingEvidenceRepository {
   DraftReadingEvidenceRepository(this._database);
 
   final AppDatabase _database;
+
+  Future<String?> retainMedia(String? source, String evidenceId) async {
+    if (source == null || source.isEmpty) return null;
+    final original = File(source);
+    if (!await original.exists())
+      throw StateError('Original evidence is missing. Capture it again.');
+    final root = await getApplicationSupportDirectory();
+    final directory = Directory(path.join(root.path, 'survey_evidence'));
+    await directory.create(recursive: true);
+    final target = path.join(
+      directory.path,
+      evidenceId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_') +
+          path.extension(source),
+    );
+    if (path.equals(original.absolute.path, File(target).absolute.path))
+      return source;
+    return (await original.copy(target)).path;
+  }
 
   Future<void> recordObservation(
     evidence.DraftReadingObservation observation,
@@ -35,6 +56,11 @@ class DraftReadingEvidenceRepository {
               suggestedReading: Value(observation.suggestedReading),
               confidence: Value(observation.confidence),
               modelVersion: Value(observation.modelVersion),
+              extractionMetadataJson: Value(
+                observation.extractionMetadata == null
+                    ? null
+                    : jsonEncode(observation.extractionMetadata),
+              ),
               source: observation.source,
               createdAt: observation.createdAt.toUtc(),
             ),
@@ -134,6 +160,10 @@ class DraftReadingEvidenceRepository {
             suggestedReading: row.suggestedReading,
             confidence: row.confidence,
             modelVersion: row.modelVersion,
+            extractionMetadata: row.extractionMetadataJson == null
+                ? null
+                : jsonDecode(row.extractionMetadataJson!)
+                      as Map<String, dynamic>,
             source: row.source,
             createdAt: row.createdAt,
           ),
@@ -179,6 +209,7 @@ class DraftReadingEvidenceRepository {
     'suggested_reading_m': observation.suggestedReading,
     'confidence': observation.confidence,
     'model_version': observation.modelVersion,
+    'extraction_metadata': observation.extractionMetadata,
     'source': observation.source,
     'created_at': observation.createdAt.toUtc().toIso8601String(),
   };
