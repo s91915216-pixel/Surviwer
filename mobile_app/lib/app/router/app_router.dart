@@ -33,10 +33,13 @@ import '../../features/draft_survey/presentation/pages/survey_summary_page.dart'
 import 'route_names.dart';
 
 final GoRouter appRouter = GoRouter(
-  initialLocation: '/',
+  initialLocation: '/startup',
   refreshListenable: sessionRevision,
   redirect: (context, state) async {
-    if (state.uri.path == '/' || state.uri.path == '/privacy') return null;
+    if (state.uri.path == '/' ||
+        state.uri.path == '/privacy' ||
+        state.uri.path == '/startup')
+      return null;
     final container = ProviderScope.containerOf(context);
     final api = container.read(apiClientProvider);
     final token = await api.readAccessToken();
@@ -77,6 +80,10 @@ final GoRouter appRouter = GoRouter(
     return null;
   },
   routes: <RouteBase>[
+    GoRoute(
+      path: '/startup',
+      builder: (context, state) => const HomePage(restoreSession: true),
+    ),
     GoRoute(path: '/privacy', builder: (context, state) => const PrivacyPage()),
     GoRoute(
       path: '/sync-status',

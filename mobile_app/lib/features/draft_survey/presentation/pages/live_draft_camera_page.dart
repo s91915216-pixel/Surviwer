@@ -38,6 +38,9 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
       _window.samples.map((sample) => sample.value).toList();
   int _cameraGeneration = 0;
   bool _isInitializing = true;
+  bool _initializationInFlight = false;
+  bool _initializationFailed = false;
+  bool _foreground = true;
   bool _isCapturing = false;
   bool _isTakingSample = false;
   bool _isRecordingEvidence = false;
@@ -71,20 +74,36 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
+      _foreground = false;
+      // The first camera permission dialog temporarily makes the app inactive.
+      // Let that request finish instead of reopening it on resume after denial.
+      if (_initializationInFlight && _controller == null) {
+        return;
+      }
       _cameraGeneration++;
+      _isInitializing = false;
       _stopTimers();
       _isCapturing = false;
       _isRecordingEvidence = false;
       final old = _controller;
       _controller = null;
       old?.dispose();
-    } else if (state == AppLifecycleState.resumed && _controller == null) {
-      _initializeCamera();
+    } else if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      if (_controller == null &&
+          !_initializationInFlight &&
+          !_initializationFailed) {
+        _initializeCamera();
+      }
     }
   }
 
   Future<void> _initializeCamera() async {
+    if (_initializationInFlight) return;
+    _initializationInFlight = true;
+    _initializationFailed = false;
     final generation = ++_cameraGeneration;
+    CameraController? pendingController;
     if (mounted) setState(() => _isInitializing = true);
     try {
       final cameras = await availableCameras();
@@ -100,9 +119,9 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
         ResolutionPreset.high,
         enableAudio: false,
       );
+      pendingController = controller;
       await controller.initialize();
-      if (!mounted || generation != _cameraGeneration) {
-        await controller.dispose();
+      if (!mounted || generation != _cameraGeneration || !_foreground) {
         return;
       }
       await _controller?.dispose();
@@ -111,13 +130,21 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
         _isInitializing = false;
         _status = 'Ready. Capture runs for 16 seconds at 2-second intervals.';
       });
+      pendingController = null;
     } catch (error) {
       if (mounted && generation == _cameraGeneration) {
         setState(() {
+          _initializationFailed = true;
           _isInitializing = false;
           _status =
               'Camera unavailable. Allow camera access in Settings, then tap Retry.';
         });
+      }
+    } finally {
+      await pendingController?.dispose();
+      _initializationInFlight = false;
+      if (mounted && generation == _cameraGeneration) {
+        setState(() => _isInitializing = false);
       }
     }
   }
@@ -314,10 +341,18 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
                   if (previewReady)
                     CameraPreview(controller!)
                   else
-                    const ColoredBox(
+                    ColoredBox(
                       color: Colors.black,
                       child: Center(
-                        child: CircularProgressIndicator(color: Colors.white),
+                        child: _isInitializing
+                            ? const CircularProgressIndicator(
+                                color: Colors.white,
+                              )
+                            : const Icon(
+                                Icons.no_photography_outlined,
+                                color: Colors.white,
+                                size: 48,
+                              ),
                       ),
                     ),
                   Align(

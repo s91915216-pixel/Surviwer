@@ -24,6 +24,7 @@ class _NewSurveyPageState extends ConsumerState<NewSurveyPage> {
   late final TextEditingController _blController;
   late final TextEditingController _shoreController;
   late final TextEditingController _remarksController;
+  bool _savingDetails = false;
 
   static const _portDirectory = <String, List<String>>{
     'India': [
@@ -98,28 +99,61 @@ class _NewSurveyPageState extends ConsumerState<NewSurveyPage> {
     }
   }
 
-  void _startCapture() {
-    final density = double.tryParse(_densityController.text.trim()) ?? 1.025;
+  Future<void> _startCapture() async {
+    if (_savingDetails) return;
+    final density = double.tryParse(_densityController.text.trim());
     final blText = _blController.text.replaceAll(',', '').trim();
     final shoreText = _shoreController.text.replaceAll(',', '').trim();
     final blVal = blText.isEmpty ? null : double.tryParse(blText);
     final shoreVal = shoreText.isEmpty ? null : double.tryParse(shoreText);
+    String? error;
+    if (density == null ||
+        !density.isFinite ||
+        density < 0.990 ||
+        density > 1.040) {
+      error = 'Enter water density between 0.990 and 1.040 t/m³.';
+    } else if (blText.isNotEmpty &&
+        (blVal == null || !blVal.isFinite || blVal < 0)) {
+      error =
+          'Enter a finite, non-negative B/L cargo quantity, or leave it blank.';
+    } else if (shoreText.isNotEmpty &&
+        (shoreVal == null || !shoreVal.isFinite || shoreVal < 0)) {
+      error =
+          'Enter a finite, non-negative shore cargo quantity, or leave it blank.';
+    }
+    if (error != null) {
+      ScaffoldMessenger.of(context)
+        ..removeCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
 
-    ref
-        .read(activeSurveyProvider.notifier)
-        .updateDetails(
-          surveyDate: _surveyDate,
-          port: _port,
-          surveyType: _surveyType,
-          alongsideSide: _alongsideSide,
-          density: density.clamp(0.990, 1.040),
-          blCargoMt: blVal,
-          clearBlCargo: blVal == null,
-          shoreScaleCargoMt: shoreVal,
-          clearShoreCargo: shoreVal == null,
-          remarks: _remarksController.text.trim(),
+    setState(() => _savingDetails = true);
+    try {
+      await ref
+          .read(activeSurveyProvider.notifier)
+          .updateDetails(
+            surveyDate: _surveyDate,
+            port: _port,
+            surveyType: _surveyType,
+            alongsideSide: _alongsideSide,
+            density: density!,
+            blCargoMt: blVal,
+            clearBlCargo: blVal == null,
+            shoreScaleCargoMt: shoreVal,
+            clearShoreCargo: shoreVal == null,
+            remarks: _remarksController.text.trim(),
+          );
+      if (mounted) context.pushNamed(RouteNames.captureDrafts);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Draft could not be saved. Retry: $error')),
         );
-    context.pushNamed(RouteNames.captureDrafts);
+      }
+    } finally {
+      if (mounted) setState(() => _savingDetails = false);
+    }
   }
 
   @override
@@ -275,8 +309,8 @@ class _NewSurveyPageState extends ConsumerState<NewSurveyPage> {
                 const SizedBox(height: 8),
                 Text(
                   _alongsideSide == 'starboard'
-                      ? 'Capture order: FS → MS → AS → MP'
-                      : 'Capture order: FP → MP → AP → MS',
+                      ? 'Capture order: FS → MS → AS → FP → MP → AP'
+                      : 'Capture order: FP → MP → AP → FS → MS → AS',
                   style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
@@ -373,7 +407,7 @@ class _NewSurveyPageState extends ConsumerState<NewSurveyPage> {
                   height: 52,
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: _startCapture,
+                    onPressed: _savingDetails ? null : _startCapture,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.referenceActionBlue,
                       foregroundColor: Colors.white,

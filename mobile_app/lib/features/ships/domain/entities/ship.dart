@@ -10,8 +10,8 @@ class Ship {
     this.flag = '—',
     this.length = '—',
     this.breadth = '—',
-    this.depth = '—',
-    this.deadweight = '—',
+    this.maxDraft = '—',
+    this.lightship = '—',
     this.lbpM = double.nan,
     this.lbmM = double.nan,
     this.lightshipMt = double.nan,
@@ -40,12 +40,12 @@ class Ship {
       imo: (json['imo_number'] ?? '—').toString(),
       alignment: Alignment.topCenter,
       flag: (json['flag'] ?? '—').toString(),
-      length: lengthVal != null
-          ? '$lengthVal m'
-          : '${lbp.toStringAsFixed(1)} m',
+      length: lengthVal != null ? '$lengthVal m' : '—',
       breadth: breadthVal != null ? '$breadthVal m' : '—',
-      depth: maxDraftVal != null ? '$maxDraftVal m' : '—',
-      deadweight: lightship > 0 ? '${lightship.toStringAsFixed(0)} MT' : '—',
+      maxDraft: maxDraftVal != null ? '$maxDraftVal m' : '—',
+      lightship: lightship.isFinite && lightship >= 0
+          ? '${lightship.toStringAsFixed(0)} MT'
+          : '—',
       lbpM: lbp,
       lbmM: lbm,
       lightshipMt: lightship,
@@ -64,6 +64,22 @@ class Ship {
     alignment: Alignment.topCenter,
   );
 
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'imo_number': imo,
+    'flag': flag,
+    'length_m': double.tryParse(length.replaceFirst(' m', '')),
+    'breadth_m': double.tryParse(breadth.replaceFirst(' m', '')),
+    'max_draft_m': double.tryParse(maxDraft.replaceFirst(' m', '')),
+    'lbp_m': lbpM,
+    'lbm_m': lbmM,
+    'lightship_mt': lightshipMt,
+    'forward_mark_distance_m': forwardMarkDistanceM,
+    'mid_mark_distance_m': midMarkDistanceM,
+    'aft_mark_distance_m': aftMarkDistanceM,
+  };
+
   bool get hasValidParticulars =>
       [lbpM, lbmM, lightshipMt].every((v) => v.isFinite && v > 0) &&
       [
@@ -80,8 +96,8 @@ class Ship {
   final String flag;
   final String length;
   final String breadth;
-  final String depth;
-  final String deadweight;
+  final String maxDraft;
+  final String lightship;
   final double lbpM;
   final double lbmM;
   final double lightshipMt;

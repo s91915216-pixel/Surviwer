@@ -8,6 +8,7 @@ import 'package:surviwer/core/errors/app_exception.dart';
 import 'package:surviwer/core/network/api_client.dart';
 import 'package:surviwer/core/storage/local_database/app_database.dart';
 import 'package:surviwer/core/storage/local_database/database_provider.dart';
+import 'package:surviwer/features/draft_survey/presentation/providers/active_survey_provider.dart';
 
 class _RouteApi implements ApiClient {
   _RouteApi({
@@ -77,6 +78,7 @@ void main() {
         overrides: [
           apiClientProvider.overrideWithValue(api),
           appDatabaseProvider.overrideWithValue(db),
+          savedCaptureDraftsProvider.overrideWith((ref) => const Stream.empty()),
         ],
         child: MaterialApp.router(routerConfig: appRouter),
       ),

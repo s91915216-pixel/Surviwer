@@ -22,6 +22,16 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
   final ImagePicker _picker = ImagePicker();
   final Map<String, DraftStability> _windows = {};
 
+  @override
+  void initState() {
+    super.initState();
+    final readings = ref.read(activeSurveyProvider).readings;
+    final missing = _stations.indexWhere(
+      (station) => !readings.containsKey(station.code),
+    );
+    _activeStationIndex = missing < 0 ? 0 : missing;
+  }
+
   List<_DraftStation> get _stations {
     final starboard =
         ref.read(activeSurveyProvider).alongsideSide == 'starboard';
@@ -429,7 +439,7 @@ class _CaptureDraftsPageState extends ConsumerState<CaptureDraftsPage> {
                                       Icons.check_circle_outline,
                                     ),
                                     label: Text(
-                                      'Review Captured Readings ($capturedCount/4)',
+                                      'Review Captured Readings ($capturedCount/${stations.length})',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
                                       ),

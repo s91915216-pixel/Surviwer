@@ -25,6 +25,7 @@ class SurveyController extends Controller
     public function index(Request $request): JsonResponse
     {
         $request->validate([
+            'order_by' => ['nullable', 'string', 'in:survey_date,created_at'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
         ]);
@@ -47,7 +48,7 @@ class SurveyController extends Controller
                         });
                 });
             })
-            ->orderBy('survey_date', $request->string('sort', 'desc')->toString() === 'asc' ? 'asc' : 'desc')
+            ->orderBy($request->input('order_by') ?? 'survey_date', $request->string('sort', 'desc')->toString() === 'asc' ? 'asc' : 'desc')
             ->orderBy('id', $request->string('sort', 'desc')->toString() === 'asc' ? 'asc' : 'desc')
             ->paginate(min($request->integer('per_page', 25), 100));
 

@@ -311,21 +311,26 @@ class SurveySummaryPage extends ConsumerWidget {
         children: [
           Icon(icon, color: AppColors.referenceIconBlue, size: 20),
           const SizedBox(width: 12),
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          const Spacer(),
-          Text(
-            value,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -364,22 +369,24 @@ class SurveySummaryPage extends ConsumerWidget {
               ),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: isOverLimit
-                  ? const Color(0xFFFEE2E2)
-                  : const Color(0xFFDCFCE7),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              formatted,
-              style: TextStyle(
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
                 color: isOverLimit
-                    ? const Color(0xFFDC2626)
-                    : const Color(0xFF15803D),
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
+                    ? const Color(0xFFFEE2E2)
+                    : const Color(0xFFDCFCE7),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                formatted,
+                style: TextStyle(
+                  color: isOverLimit
+                      ? const Color(0xFFDC2626)
+                      : const Color(0xFF15803D),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),

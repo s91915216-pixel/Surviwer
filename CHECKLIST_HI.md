@@ -1,9 +1,15 @@
 # सुधारों की जाँच कैसे करें
 
+असली Android फोन पर अब तक जाँचे गए और pending checks: [DEVICE_QA_RESULTS_HI.md](DEVICE_QA_RESULTS_HI.md)। नीचे की पूरी acceptance list को अपने-आप pass न समझें।
+
+नए run में offline save/reopen/sync, missing-photo retry, partial draft resume, native PDF sharing, synthetic video playback और disposable account deletion पास हुए हैं। दोनों वास्तविक vessels में forward/mid/aft mark distances भरना बाकी है; बिना प्रमाणित values के calculation रोकना सही है। Real camera numeric capture/recording और actual OTP delivery अभी pending हैं।
+
+नया startup/history build: saved user पर Splash → Dashboard, logged-out user पर Splash → Login देखें। Recent history में 10 records, spinner, `1–10 of 21` / `11–20 of 21` और Next/Previous जाँचें। QA account में 21 TEST ONLY draft examples रखे हैं। Source publication/CI की latest स्थिति handover PR/commit में देखें।
+
 ## पहले यह करें
 
 1. नई Android APK इंस्टॉल करें। पुराने app का pending काम हो तो पहले sync करें; उसे बिना sync किए uninstall न करें।
-2. Admin का सही नया पेज खोलें: `https://surviwer-production.up.railway.app/admin/login.html`। नए backend/admin deployment के बाद browser में Ctrl+Shift+R करें। Firebase वाले अलग admin पेज पर नई files publish होने तक पुराना UI दिख सकता है।
+2. Admin का नया पेज खोलें: `https://surviwer-production.up.railway.app/admin/login.html`। Browser में Ctrl+Shift+R करें। आपकी पसंद के अनुसार इसी Railway पते पर जाँच करनी है।
 3. Mobile की जाँच दिए गए **सामान्य user** से और web admin की जाँच दिए गए **test admin** से करें। सामान्य user को admin में प्रवेश न मिलना सही परिणाम है। दोनों logins के password अलग हैं।
 4. जाँच के लिए नया test survey बनाएँ। वास्तविक approved survey या दूसरे user का data बदलकर परीक्षण न करें।
 

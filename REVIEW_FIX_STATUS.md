@@ -1,6 +1,6 @@
 # Review implementation status
 
-Scope: the supplied web-admin and mobile-app reviews, including the backend endpoints they depend on. This is an implementation record, not production sign-off.
+Scope: the supplied web-admin and mobile-app reviews, including their backend endpoints. Backend/admin source is deployed and live checks are complete. Client business acceptance, physical device checks and store-release signing remain separate.
 
 ## Verified results
 
@@ -13,15 +13,19 @@ Scope: the supplied web-admin and mobile-app reviews, including the backend endp
 - Full Flutter suite: **32 tests passed**, including API cancellation/session expiry, route guards, missing observations, transactional queue rollback, media retry checkpoints, OCR quality, and v1/v3 database upgrades. Dependencies and generated Drift/plugin outputs were regenerated with isolated Flutter 3.50.3 / Dart 3.14.3.
 - Full Laravel suite: **32 tests / 137 assertions passed** using isolated PHP 8.4.29. Coverage includes access control, dependencies, actual evidence-photo embedding in immutable approved PDFs, review retry idempotency, invalidation of calculations after reading changes, and explicit/idempotent CLI provisioning of a review-only administrator without overwriting or promoting existing accounts.
 - Composer dependencies were updated to resolve audit findings; the completed Composer audit reported zero advisories. Isolated runtime/tool directories do not replace the machine's global SDK/PHP/JDK configuration.
-- Final Dart analyzer completed with zero errors and warnings; informational style/deprecation notices remain. Android/iOS release-configuration checks passed. UTF-8 validation passed for 197 maintained source files.
+- Final Dart analyzer completed with zero errors and warnings; informational style/deprecation notices remain. Android/iOS release-configuration checks passed. UTF-8 validation passed for 199 maintained source files.
 - Android debug APK built successfully (291 Gradle tasks): `mobile_app/build/app/outputs/flutter-apk/app-debug.apk`, 223,573,003 bytes. APK manifest verifies development ID `app.vesseldraftsurvey.mobile.dev`, version 1.0.0, min SDK 24 / target 36, correct launch activity and ARM32/ARM64/x86_64 libraries. No physical/emulator device was connected; successful compilation is not a device acceptance result.
-- Railway connection and the explicitly approved CORS-only production deployment completed: deployment `6a5d6f45-a4ee-4652-aee8-c9a7404a475b`. Both Firebase origins passed live POST/PUT/DELETE preflights with matching origin and Authorization/Content-Type/Accept headers; an unapproved origin received no CORS permission. Full local backend/admin changes have not been published by this deployment.
+- [PR #1](https://github.com/s91915216-pixel/Surviwer/pull/1) was merged as `80d065faa0cfc11e6dd265ee14cd4801e72c8b43`. GitHub Actions run `50607159859` passed web, backend and mobile jobs, including the Android debug build. Railway deployed the full backend/admin source and migrations. Final verified deployment: `adc42525-056b-469e-b383-8335fbc99777`.
+- Live API checks passed normal/admin login, session, vessel/history access, normal-user denial of admin APIs, admin summary/member list, self-demotion/deletion protection, missing-reading JSON/PDF guards, draft deletion and rejection of queued resurrection. Only clearly named QA drafts were created/deleted for these checks; no field measurements or cargo results were fabricated.
+- Live browser checks passed normal-user rejection, administrator login/dashboard, layout, immediate logout and redirect from a protected page after logout. Updated admin and privacy assets returned HTTP 200.
+- CORS was verified with both Firebase origins for POST/PUT/DELETE and required headers; an unapproved origin received no CORS permission. Subsequent authenticated live API requests also returned the expected allowed origin.
+- A 500 MB persistent `survey-evidence` volume now mounts `/app/storage/app/public`. Before attachment, edge logs confirmed zero media uploads on the fresh deployment. A clearly marked QA logo upload retained identical SHA-256 bytes across a further redeployment; its QA draft was deleted and test token revoked afterward.
 
 ## Web-admin points
 
 | Review point | Implementation / remaining work |
 |---|---|
-| 1 CORS | Exact Firebase/admin/API origins configured. Approved Railway CORS-only deployment completed; both Firebase admin origins pass live POST/PUT/DELETE preflight checks and an unapproved origin is denied CORS permission. Authenticated production login/mutations still require a real administrator session for acceptance. |
+| 1 CORS | Exact origins configured and live preflights verified. Authenticated normal/admin API calls and real browser admin login/logout passed. The selected admin host is now Railway's `/admin/login.html`. |
 | 2 API setting | Login restores the saved API origin; login/reset validate HTTP(S), credentials, path/query/fragment. |
 | 3–4 Media/PDF URLs | Shared API-host resolver, explicit media-origin allowlist, escaped report attributes/text. |
 | 5 Delete safeguards | Accessible confirmation, self-deletion checks, server dependency checks including retained surveys, deletion audit table/service, success notification. Run migrations before using these endpoints. |
@@ -44,6 +48,12 @@ Scope: the supplied web-admin and mobile-app reviews, including the backend endp
 
 ## Mobile-app points
 
+Physical Android follow-up: see [DEVICE_QA_RESULTS_HI.md](DEVICE_QA_RESULTS_HI.md) for observed phone results, newly discovered display/input/camera fixes, and the remaining device checks. Source publication/CI and the latest deployment status are recorded in the handover PR/commit; debug-device verification is separate from a signed store release.
+
+Latest UI follow-up adds splash-only saved-session restoration, aligned dashboard actions and recent-history pagination in pages of 10, with loading/range controls and page-reset/cancellation behavior. The API supports whitelisted creation-time ordering while retaining its legacy default. Latest local validation: 46 Flutter tests and 34 Laravel tests (156 assertions). The user requested visible examples, so 21 explicitly labeled empty QA drafts are retained for user ID 4; no field measurements/calculations were invented. Native screenshots confirm splash/dashboard and pagination ranges.
+
+The second physical run additionally fixed partial-capture recovery (atomic checkpoints and Continue saved draft), summary wrapping and video end/replay controls. Full local Flutter suite is now 37/37. Controlled camera denial/retry/resume, six-station synthetic manual entry, offline save/process restart, missing-photo JSON/media acknowledgment recovery, six matching server photos/audits, native PDF sharing, synthetic-video playback/replay, logout, privacy and disposable-account deletion were verified. Genuine camera numeric capture/recording, OTP delivery and field calibration remain unverified. Both operational vessels lack all three draft-mark distances despite having hydrostatic rows. Separate native mobile `/admin` prototype pages still contain demo data; they are not a verified live administration workflow. See the device report for exact scope and cleanup.
+
 | Review point | Implementation / remaining work |
 |---|---|
 | 1 Missing readings | Removed substituted/derived station readings. Missing values remain null in the observation map; six observed/verified stations are required because both production calculator and API require six. Capture UI includes all six. |
@@ -61,7 +71,7 @@ Scope: the supplied web-admin and mobile-app reviews, including the backend endp
 | 15 Confidence | Uses measured ML Kit line confidence where supplied; unavailable confidence is explicitly unknown, never fabricated. Exposure/geometry checks gate suggestions; manual verification remains mandatory. Real labeled field calibration remains outstanding and metadata explicitly says confidence is uncalibrated. |
 | 16 OCR parsing | Center-region geometry, minimum mark height, conflicting candidates, exposure and engine-confidence gates; normalized orientation and station/box/engine provenance retained end to end. Raw OCR preserved; ambiguous suggestions require manual input. Five OCR quality tests pass; field-image acceptance remains. |
 | 17 Camera | Controllers cleared on suspend/dispose, generation checks against stale initialization/capture, timers stopped, friendly retry state. Physical permission/lifecycle testing remains. |
-| 18 Evidence retention | Copy to app support storage, unique retained paths, missing-media recovery errors, independent JSON/media acknowledgments. Android automatic backup disabled. Application-level media encryption and approved retention policy remain. |
+| 18 Evidence retention | App support storage, unique paths, explicit missing-media recovery and independent JSON/media acknowledgments. Server media now uses a 500 MB persistent volume; uploaded image bytes survived a real redeploy. Android automatic backup disabled. Application-level media encryption and organization retention-policy approval remain separate. |
 | 19 Authentication | API bearer repository/provider is the system of record; unused Firebase login/provider/bootstrap dependencies removed. Firebase configuration retained only for existing admin hosting. |
 | 20 Validation | Identifier/password/OTP validation, field-level dialog errors, eight-character minimum, six-digit OTP, request cooldown, busy states. |
 | 21 Logout/deletion | Server acknowledgment required for deletion; revocation happens server-side. Confirmed logout clears device data, warns about pending records, and bounds server logout. Server blocks deleting survey owners to retain audit records. |
@@ -71,22 +81,22 @@ Scope: the supplied web-admin and mobile-app reviews, including the backend endp
 | 25 PDF | Synced reports use the shared server PDF, including particulars, evidence/provenance, reconciliation, metadata and immutable approval snapshots. Local reports are truthfully labeled and guarded against incomplete calculations. PDF bytes are validated before sharing. Client template approval and device share-sheet checks remain. |
 | 26 Normal-user data | Server history scoped to owned/assigned-vessel records; owner/admin mutation protection; vessel history search/sort/status/date controls. Assignment/role policy is documented below. |
 | 27 iOS identity | Development identity is explicit; production release/profile bundle ID comes from VESSEL_PRODUCTION_BUNDLE_ID and a build-phase gate rejects missing/example identities. Actual registered ID/provisioning and macOS archive validation remain. |
-| 28 Privacy | In-app policy and public backend /privacy page, camera/photo usage strings, retained-device-data cleanup and release configuration checks implemented. Organization policy acceptance, store declarations, published deployment and physical permission review remain. |
+| 28 Privacy | In-app policy and public backend /privacy page are deployed, with camera/photo usage strings and device cleanup. Organization policy acceptance, store declarations and physical permission review remain. |
 | 29 Firebase isolation | Unused Firebase/Google auth paths and dependencies removed; dependency lock and generated plugins regenerated successfully. Hosting configuration retained for the admin. |
-| 30 Tests | Full Flutter suite 32/32 and Laravel suite 29/29 pass; browser regression checks at three widths and CI checks added. Real camera/lifecycle, signed release and native share-sheet acceptance remain external checks. |
+| 30 Tests | Flutter 32/32 and Laravel 32/32 (137 assertions) pass locally and in cloud CI; Android debug builds, browser checks at three widths and live API/browser checks pass. Physical camera/lifecycle, signed release and native share-sheet acceptance remain external checks. |
 
 ## Permissions and data policy implemented
 
-- Administrator: account/role/approval/vessel/hydrostatic management and survey review; cannot remove own administrator access or delete own signed-in account.
+- Administrator: account/role/approval/vessel/hydrostatic management and survey review; the admin user-management endpoints prevent self-demotion and self-deletion. Both protections were verified live.
 - Normal account registration creates a normal user. Surveyor approval is controlled through administrator account management; pending/rejected surveyors cannot use protected APIs.
 - A non-admin can read their own surveys and surveys of their assigned vessel, and can mutate only their own survey records. Submitted/approved deletion is admin-only. Approval cannot be forged through the general update endpoint.
 - Confirmed device logout explicitly warns that local drafts/uploads/media will be cleared. Server survey audit records are retained; deleting their owner requires the administrator retention/deactivation process.
 
 ## Deployment / release follow-up
 
-1. Back up the database and run the new backend migrations before deploying code that writes audit/approval fields.
-2. Railway CORS variable deployment and live preflight checks are complete. Recheck authenticated production login/session/mutations with an administrator session after the remaining source deployment.
-3. Deploy the maintained admin files and the matching copy under `backend/public/admin`. Firebase's public path now resolves to the actual sibling `web_admin` folder.
+1. The four additive backend migrations ran during deployment. Railway's built-in manual database backup was unavailable on the current plan; no backup was created. Existing application records were not deleted by the migrations.
+2. Source deployment, CORS and authenticated live API/browser checks are complete. The final runtime uses only `php artisan migrate --force` as its pre-deploy command and `/up` as its health check.
+3. Use [the new Railway admin](https://surviwer-production.up.railway.app/admin/login.html). The user explicitly chose this host instead of publishing the old Firebase admin site. Both maintained source and the Laravel-served admin copy are committed.
 4. Compatible SDK setup, dependency resolution, generated outputs, full tests and Android debug APK compilation are complete. iOS archive requires macOS. Keep the configured SDK constraints.
 5. Supply the registered Android/iOS identifiers and production signing/provisioning through secure release configuration. Android build: `-PproductionApplicationId=<registered ID>` plus ignored `android/key.properties` (see the example).
 6. Obtain the approved report template, reconciliation approval, camera/OCR calibration samples and published privacy/retention policy; finish hardware/store acceptance tests.
@@ -108,16 +118,17 @@ Browser smoke checks use test API fixtures and the installed Chrome executable. 
 - Deploy the Composer lock file with dependencies (`composer install --no-dev --optimize-autoloader`), then run `php artisan migrate --force`, `php artisan storage:link` where absent, and `php artisan optimize:clear` / `php artisan config:cache` in the deployed environment. Back up production first.
 - Backend runtime requires PHP 8.4 and GD (now an explicit Composer platform requirement for report images), plus the extensions required by Laravel/Dompdf. CI enables GD, mbstring and DOM.
 - New migrations include approval/audit fields, immutable approved report snapshots and observation extraction metadata. Mobile schema version 4 upgrades were tested from versions 1 and 3 without losing readings.
-- Railway is connected. Only the user-approved CORS variable change has been deployed; no production database migrations or full application-source deployment were performed. Actual source is GitHub `s91915216-pixel/Surviwer`, main, root `/backend`, in project `intuitive-quietude` / production. Its other same-named service in `genuine-miracle` was left unchanged.
+- GitHub and Railway are connected. Full source and migrations are deployed from GitHub `s91915216-pixel/Surviwer`, main, root `/backend`, project `intuitive-quietude` / production. No configuration changes were made to the other same-named service in `genuine-miracle`.
 - Registered production IDs, signing secrets and client approvals were not found in the supplied project. Release gates deliberately require actual release configuration; development identifiers are not presented as registered store identities.
 - Android verification corrected unsupported build versions: wrapper 9.3.1 with official SHA-256, AGP 9.1.1 and Kotlin 2.4.10 meet this Flutter SDK's minimum checks. Kotlin incremental caching is disabled to handle the Windows C:/E: source-root failure; Gradle memory limits are 4 GB / 1 GB metaspace. Isolated E: SDK/cache/temp storage avoided the initial C: disk-space failure. A retry resolved transient Windows JNI metadata file locks and produced the successful APK. Existing legacy Android DSL/plugin deprecation warnings remain.
 
-## Source publication at PR preparation
+## Source publication and handover
 
 - The production source repository was inspected at `s91915216-pixel/Surviwer`, main commit `9edd770`. The tested source changes are prepared in an isolated local branch `codex/client-review-fixes-20261220` under `.review-tools/deployment-checkout`.
 - Source preparation excludes runtime files, credentials, APKs, dependency caches and formatting-only Dart changes. Removed Firebase authentication files and the old example-package activity are included as explicit removals. Staged source checks found no private/generated artifacts or whitespace errors.
-- GitHub is connected and the source branch is published in [PR #1](https://github.com/s91915216-pixel/Surviwer/pull/1). At PR preparation, only the separately approved CORS environment fix was live. Full source rollout status is tracked in the PR and the delivered local status report; the APK requires the matching backend deployment. Firebase-hosted admin publishing remains separate from Railway's `/admin/` copy.
-- Production uses a migration pre-deploy command and `/up` health check. A review-only admin can be provisioned by the CLI command using explicitly supplied, nonempty `REVIEW_QA_ADMIN_*` environment variables. Credentials are excluded from source and will be cleared from deployment configuration after provisioning.
+- [PR #1](https://github.com/s91915216-pixel/Surviwer/pull/1) is merged and deployed. The APK now has its matching backend. Firebase publishing was declined in favor of the new Railway admin URL.
+- A normal test user and separate test admin were created and authenticated successfully. Their credentials are held only in ignored local handover files and private chat, not source. The one-time `REVIEW_QA_ADMIN_*` input values were cleared, the provisioning step removed from pre-deploy, and the final runtime successfully redeployed with that cleanup.
+- [CHECKLIST_HI.md](CHECKLIST_HI.md) contains the requested Hindi manual acceptance steps. Remaining owner/client work is real-phone camera/OCR/lifecycle/share-sheet testing, business/template/privacy acceptance, and registered Android/iOS release identities/signing.
 - Railway refused the requested manual PostgreSQL backup because the workspace is not Pro. It listed zero existing volume backups; no backup was created and no plan upgrade was made. The four review migrations add tables/columns and do not delete existing records.
 - The first cloud mobile analyzer run exposed an omitted logo asset; the existing local PNG was added to the source patch. No replacement artwork was generated.
 

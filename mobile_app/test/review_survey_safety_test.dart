@@ -60,6 +60,19 @@ void main() {
     expect(ship.hasValidParticulars, isFalse);
     expect(ship.lbpM.isNaN, isTrue);
     expect(ship.lightshipMt.isNaN, isTrue);
+    expect(ship.length, '—');
+  });
+  test('ship display preserves the meaning of supplied measurements', () {
+    final ship = Ship.fromJson({
+      'id': 'ship',
+      'name': 'Ship',
+      'lbp_m': 180,
+      'max_draft_m': 9.5,
+      'lightship_mt': 7100,
+    });
+    expect(ship.length, '—'); // LBP is not LOA.
+    expect(ship.maxDraft, '9.5 m');
+    expect(ship.lightship, '7100 MT');
   });
   test(
     'failed evidence sync persists retry count, error, backoff and payload',

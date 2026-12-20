@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:intl/intl.dart';
 import '../../../../core/media/evidence_video.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,6 +49,12 @@ class _SurveyDetailsPageState extends ConsumerState<SurveyDetailsPage> {
               'Server unavailable; showing available data. Retry from the toolbar.',
         );
     }
+  }
+
+  String get _surveyDate {
+    final raw = survey['survey_date']?.toString() ?? '';
+    final date = DateTime.tryParse(raw);
+    return date == null ? '—' : DateFormat('dd MMM yyyy').format(date);
   }
 
   String? _media(dynamic value) {
@@ -100,7 +107,7 @@ class _SurveyDetailsPageState extends ConsumerState<SurveyDetailsPage> {
       MapEntry('Vessel', '$vesselName'),
       MapEntry('IMO', '$imo'),
       MapEntry('Port', '${survey['port'] ?? '—'}'),
-      MapEntry('Date', '${survey['survey_date'] ?? '—'}'),
+      MapEntry('Date', _surveyDate),
       MapEntry('Survey type', '${survey['survey_type'] ?? '—'}'),
       MapEntry('Status', '${survey['status'] ?? '—'}'),
       MapEntry(
@@ -220,7 +227,7 @@ class _SurveyDetailsPageState extends ConsumerState<SurveyDetailsPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${survey['survey_date'] ?? '—'} • ${survey['port'] ?? '—'}',
+            '$_surveyDate • ${survey['port'] ?? '—'}',
             style: const TextStyle(color: AppColors.textSecondary),
           ),
           ...observations

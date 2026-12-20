@@ -1,7 +1,9 @@
+import '../widgets/survey_history_skeleton.dart';
 import '../../../../core/errors/app_exception.dart';
 import 'package:dio/dio.dart' show CancelToken;
 import 'dart:async';
 import 'dart:convert';
+import 'package:intl/intl.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,7 +34,40 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
   String _search = '';
   bool _ascending = false;
   int _page = 1, _lastPage = 1;
+  bool _loadingMore = false;
+  bool _loadMoreFailed = false;
+  bool _offline = false;
+  List<Map<String, dynamic>> _localHistory = [];
+  final _scrollController = ScrollController();
   String _dataStatus = '';
+
+  void _onScroll() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 200 &&
+        !_loading &&
+        !_loadingMore &&
+        !_loadMoreFailed &&
+        _page < _lastPage) {
+      _load(page: _page + 1);
+    }
+  }
+
+  List<Map<String, dynamic>> _merge(
+    List<Map<String, dynamic>> next,
+    bool append,
+  ) {
+    final records = <String, Map<String, dynamic>>{};
+    for (final record in [if (append) ..._surveys, ...next]) {
+      records[record['id'].toString()] = record;
+    }
+    return records.values.toList();
+  }
+
+  String _date(Object? value) {
+    final date = DateTime.tryParse(value?.toString() ?? '');
+    return date == null ? '—' : DateFormat('dd MMM yyyy').format(date);
+  }
+
   String _status = '';
   DateTimeRange? _dateRange;
   Timer? _searchDebounce;
@@ -40,6 +75,7 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
   int _requestVersion = 0;
   @override
   void dispose() {
+    _scrollController.dispose();
     _searchDebounce?.cancel();
     _requestToken?.cancel();
     _requestVersion++;
@@ -49,15 +85,33 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _load();
   }
 
   Future<void> _load({int page = 1}) async {
+    final append = page > 1;
+    if (append && (_loading || _loadingMore || page > _lastPage)) return;
+    if (append && _offline) {
+      setState(() {
+        _surveys = _merge(
+          _localHistory.skip((page - 1) * 10).take(10).toList(),
+          true,
+        );
+        _page = page;
+      });
+      return;
+    }
     final version = ++_requestVersion;
     _requestToken?.cancel();
     final requestToken = CancelToken();
     _requestToken = requestToken;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = !append;
+      _loadingMore = append;
+      _loadMoreFailed = false;
+    });
+    if (!append && _scrollController.hasClients) _scrollController.jumpTo(0);
     try {
       final response = await ref
           .read(apiClientProvider)
@@ -66,7 +120,8 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
             cancelToken: requestToken,
             queryParameters: {
               'vessel_id': widget.vesselId,
-              'per_page': 25,
+              'per_page': 10,
+              'order_by': 'created_at',
               'page': page,
               if (_status.isNotEmpty) 'status': _status,
               if (_dateRange != null)
@@ -83,15 +138,30 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
       final list = (response.data?['data'] as List<dynamic>?) ?? const [];
       if (mounted && version == _requestVersion) {
         setState(() {
-          _surveys = list.whereType<Map<String, dynamic>>().toList();
+          _surveys = _merge(
+            list.whereType<Map<String, dynamic>>().toList(),
+            append,
+          );
           _page = page;
           _lastPage = (response.data?['last_page'] as num?)?.toInt() ?? 1;
-          _dataStatus = 'Server records • page $_page of $_lastPage';
+          _dataStatus = 'Server records';
+          _offline = false;
+          _loadingMore = false;
           _loading = false;
         });
       }
     } catch (error) {
-      if (error is RequestCancelledException) return;
+      if (!mounted ||
+          version != _requestVersion ||
+          error is RequestCancelledException)
+        return;
+      if (append) {
+        setState(() {
+          _loadingMore = false;
+          _loadMoreFailed = true;
+        });
+        return;
+      }
       try {
         final rows = await ref
             .read(appDatabaseProvider)
@@ -103,7 +173,14 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
                   row.shipId == widget.vesselId &&
                   (_status.isEmpty || row.status == _status),
             )
-            .map((row) => jsonDecode(row.payloadJson))
+            .map(
+              (row) => {
+                ...jsonDecode(row.payloadJson) as Map<String, dynamic>,
+                'id': row.id,
+                'status': row.status,
+                'created_at': row.updatedAt.toIso8601String(),
+              },
+            )
             .whereType<Map<String, dynamic>>()
             .where((item) {
               if (_dateRange == null) return true;
@@ -117,7 +194,7 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
             .toList();
         if (mounted && version == _requestVersion) {
           setState(() {
-            _surveys =
+            _localHistory =
                 local
                     .where(
                       (item) => item.values
@@ -128,12 +205,14 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
                     .toList()
                   ..sort(
                     (a, b) => _ascending
-                        ? '${a['survey_date']}'.compareTo('${b['survey_date']}')
-                        : '${b['survey_date']}'.compareTo(
-                            '${a['survey_date']}',
-                          ),
+                        ? '${a['created_at']}'.compareTo('${b['created_at']}')
+                        : '${b['created_at']}'.compareTo('${a['created_at']}'),
                   );
-            _page = _lastPage = 1;
+            _surveys = _localHistory.take(10).toList();
+            _page = 1;
+            _lastPage = (_localHistory.length / 10).ceil().clamp(1, 1 << 30);
+            _offline = true;
+            _loadingMore = false;
             _dataStatus = 'Server unavailable — showing matching local records';
             _loading = false;
           });
@@ -174,11 +253,17 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
         onRefresh: _load,
         child: ListView(
           key: PageStorageKey('survey-history-${widget.vesselId}'),
+          controller: _scrollController,
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
             TextField(
               onChanged: (value) {
-                setState(() => _search = value);
+                setState(() {
+                  _search = value;
+                  _loading = true;
+                  _loadingMore = false;
+                });
                 _requestVersion++;
                 _requestToken?.cancel();
                 _searchDebounce?.cancel();
@@ -256,33 +341,9 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
               ],
             ),
             Text(_dataStatus),
-            if (_lastPage > 1)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: _loading || _page <= 1
-                        ? null
-                        : () => _load(page: _page - 1),
-                    child: const Text('Previous'),
-                  ),
-                  Text('$_page / $_lastPage'),
-                  TextButton(
-                    onPressed: _loading || _page >= _lastPage
-                        ? null
-                        : () => _load(page: _page + 1),
-                    child: const Text('Next'),
-                  ),
-                ],
-              ),
             const SizedBox(height: 16),
             if (_loading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: CircularProgressIndicator(),
-                ),
-              )
+              const SurveyHistorySkeleton()
             else if (_surveys.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(32),
@@ -299,7 +360,7 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
                       (survey['survey_type'] ?? 'Draft Survey').toString(),
                     ),
                     subtitle: Text(
-                      '${survey['survey_date'] ?? '—'} • ${survey['port'] ?? '—'}',
+                      '${_date(survey['survey_date'])} • ${survey['port'] ?? '—'}',
                     ),
                     trailing: Text((survey['status'] ?? 'draft').toString()),
                     onTap: () => context.pushNamed(
@@ -307,6 +368,23 @@ class _SurveyHistoryPageState extends ConsumerState<SurveyHistoryPage> {
                       extra: survey,
                     ),
                   ),
+                ),
+              ),
+            if (_loadingMore)
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    semanticsLabel: 'Loading more surveys',
+                  ),
+                ),
+              ),
+            if (_loadMoreFailed)
+              Center(
+                child: TextButton.icon(
+                  onPressed: () => _load(page: _page + 1),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Could not load more. Tap to retry'),
                 ),
               ),
           ],
