@@ -80,13 +80,16 @@ class Ship {
     'aft_mark_distance_m': aftMarkDistanceM,
   };
 
-  bool get hasValidParticulars =>
-      [lbpM, lbmM, lightshipMt].every((v) => v.isFinite && v > 0) &&
-      [
-        forwardMarkDistanceM,
-        midMarkDistanceM,
-        aftMarkDistanceM,
-      ].every((v) => v.isFinite);
+  List<String> get missingCalculationFields => [
+    if (!lbpM.isFinite || lbpM <= 0) 'LBP (m)',
+    if (!lbmM.isFinite || lbmM <= 0) 'LBM (m)',
+    if (!lightshipMt.isFinite || lightshipMt <= 0) 'Lightship (MT)',
+    if (!forwardMarkDistanceM.isFinite) 'Forward draft-mark distance (m)',
+    if (!midMarkDistanceM.isFinite) 'Mid draft-mark distance (m)',
+    if (!aftMarkDistanceM.isFinite) 'Aft draft-mark distance (m)',
+  ];
+
+  bool get hasValidParticulars => missingCalculationFields.isEmpty;
 
   final String id;
   final String name;

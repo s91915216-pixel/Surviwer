@@ -93,3 +93,6 @@ Client की 23 web-admin और 30 mobile review items को दोबार�
 ## Manual retest
 
 Use [CHECKLIST_HI.md](CHECKLIST_HI.md) and [DEVICE_QA_RESULTS_HI.md](DEVICE_QA_RESULTS_HI.md). Retained `QA HISTORY EXAMPLES - TEST ONLY` drafts intentionally have no readings/calculations. Existing operational vessel/user/survey data was not changed for this recheck.
+
+
+Vessel setup message follow-up: live MV Ocean Star has 29 hydrostatic rows, LBP 222 m, LBM 220 m and lightship 7100 MT, but all three draft-mark offsets are null. LOA/breadth/maximum-draft display fields are also null. Required missing calculation fields are now listed on the ship screen and in the Proceed dialog; table absence is no longer implied when its rows are valid. Two focused model regressions verify missing versus explicitly supplied zero offsets. No master-data values were changed.
