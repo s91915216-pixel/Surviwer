@@ -13,6 +13,7 @@ class DetectedReadingPage extends ConsumerStatefulWidget {
     required this.stationName,
     this.initialReading = '',
     this.confidence = 0,
+    this.extractionMetadata = const {},
     this.imagePath,
     this.videoPath,
     this.imageSha256,
@@ -24,6 +25,7 @@ class DetectedReadingPage extends ConsumerStatefulWidget {
   final String stationName;
   final String initialReading;
   final int confidence;
+  final Map<String, dynamic> extractionMetadata;
   final String? imagePath;
   final String? videoPath;
   final String? imageSha256;
@@ -38,6 +40,8 @@ class DetectedReadingPage extends ConsumerStatefulWidget {
 class _DetectedReadingPageState extends ConsumerState<DetectedReadingPage> {
   late final TextEditingController _readingController;
   bool _isSaving = false;
+  final _reasonController = TextEditingController();
+  String? _reasonError;
 
   @override
   void initState() {
@@ -48,44 +52,65 @@ class _DetectedReadingPageState extends ConsumerState<DetectedReadingPage> {
   @override
   void dispose() {
     _readingController.dispose();
+    _reasonController.dispose();
     super.dispose();
   }
 
   Future<void> _confirmReading() async {
     final parsed = double.tryParse(_readingController.text.trim());
-    if (parsed == null || parsed < 0.5 || parsed > 25.0) {
+    if (parsed == null || !parsed.isFinite || parsed < 0 || parsed > 30) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter a valid draft reading (0.50 – 25.00 m).'),
+          content: Text(
+            'Please enter a finite draft reading (0.00 – 30.00 m).',
+          ),
           backgroundColor: Color(0xFFDC2626),
         ),
       );
       return;
     }
 
-    setState(() => _isSaving = true);
     final suggested = double.tryParse(widget.initialReading);
     final isEdited = suggested == null || (parsed - suggested).abs() > 0.001;
+    if (isEdited && _reasonController.text.trim().length < 3) {
+      setState(
+        () => _reasonError =
+            'Explain the manual entry or correction (at least 3 characters).',
+      );
+      return;
+    }
+    setState(() => _isSaving = true);
 
-    await ref
-        .read(activeSurveyProvider.notifier)
-        .saveStationReading(
-          stationCode: widget.stationCode,
-          stationName: widget.stationName,
-          reading: parsed,
-          confidence: widget.confidence,
-          imagePath: widget.imagePath,
-          videoPath: widget.videoPath,
-          imageSha256: widget.imageSha256,
-          rawOcrText: widget.rawOcrText,
-          suggestedReading: suggested,
-          sampleReadings: widget.sampleReadings,
-          isManualOverride: isEdited,
+    try {
+      await ref
+          .read(activeSurveyProvider.notifier)
+          .saveStationReading(
+            stationCode: widget.stationCode,
+            stationName: widget.stationName,
+            reading: parsed,
+            confidence: widget.confidence,
+            extractionMetadata: widget.extractionMetadata,
+            imagePath: widget.imagePath,
+            videoPath: widget.videoPath,
+            imageSha256: widget.imageSha256,
+            rawOcrText: widget.rawOcrText,
+            suggestedReading: suggested,
+            sampleReadings: widget.sampleReadings,
+            isManualOverride: isEdited,
+            correctionReason: isEdited ? _reasonController.text.trim() : null,
+          );
+
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Evidence was not saved. Retry: $error')),
         );
-
-    if (!mounted) return;
-    setState(() => _isSaving = false);
-    Navigator.of(context).pop(true);
+      }
+    }
   }
 
   @override
@@ -287,7 +312,9 @@ class _DetectedReadingPageState extends ConsumerState<DetectedReadingPage> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'OCR Confidence: ${widget.confidence}%',
+                        widget.confidence == 0
+                            ? 'OCR confidence is uncalibrated. Verify the mark before saving.'
+                            : 'OCR Confidence: ${widget.confidence}%',
                         style: const TextStyle(
                           color: Color(0xFF1677C8),
                           fontSize: 13,
@@ -351,6 +378,18 @@ class _DetectedReadingPageState extends ConsumerState<DetectedReadingPage> {
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _reasonController,
+                  decoration: InputDecoration(
+                    labelText: 'Reason for manual entry / correction',
+                    errorText: _reasonError,
+                  ),
+                  onChanged: (_) {
+                    if (_reasonError != null)
+                      setState(() => _reasonError = null);
+                  },
                 ),
                 const SizedBox(height: 24),
 

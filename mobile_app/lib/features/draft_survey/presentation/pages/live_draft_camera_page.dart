@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:math' as math;
+import '../../domain/services/draft_stability.dart';
+import '../../../../app/config/app_config.dart';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -30,7 +31,12 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
   CameraController? _controller;
   Timer? _sampleTimer;
   Timer? _finishTimer;
-  final List<double> _samples = [];
+  final _window = DraftStability(
+    toleranceM: AppConfig.draftStabilityToleranceM,
+  );
+  List<double> get _samples =>
+      _window.samples.map((sample) => sample.value).toList();
+  int _cameraGeneration = 0;
   bool _isInitializing = true;
   bool _isCapturing = false;
   bool _isTakingSample = false;
@@ -41,6 +47,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
   String? _lastOcrText;
   String? _lastVideoPath;
   int _lastConfidence = 0;
+  Map<String, dynamic> _lastExtractionMetadata = const {};
 
   @override
   void initState() {
@@ -51,24 +58,33 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
 
   @override
   void dispose() {
+    _cameraGeneration++;
     WidgetsBinding.instance.removeObserver(this);
     _stopTimers();
-    _controller?.dispose();
+    final old = _controller;
+    _controller = null;
+    old?.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
-    if (state == AppLifecycleState.inactive) {
-      controller.dispose();
-    } else if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      _cameraGeneration++;
+      _stopTimers();
+      _isCapturing = false;
+      _isRecordingEvidence = false;
+      final old = _controller;
+      _controller = null;
+      old?.dispose();
+    } else if (state == AppLifecycleState.resumed && _controller == null) {
       _initializeCamera();
     }
   }
 
   Future<void> _initializeCamera() async {
+    final generation = ++_cameraGeneration;
     if (mounted) setState(() => _isInitializing = true);
     try {
       final cameras = await availableCameras();
@@ -85,7 +101,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
         enableAudio: false,
       );
       await controller.initialize();
-      if (!mounted) {
+      if (!mounted || generation != _cameraGeneration) {
         await controller.dispose();
         return;
       }
@@ -96,10 +112,11 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
         _status = 'Ready. Capture runs for 16 seconds at 2-second intervals.';
       });
     } catch (error) {
-      if (mounted) {
+      if (mounted && generation == _cameraGeneration) {
         setState(() {
           _isInitializing = false;
-          _status = 'Camera unavailable: $error';
+          _status =
+              'Camera unavailable. Allow camera access in Settings, then tap Retry.';
         });
       }
     }
@@ -108,7 +125,9 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
   void _startCapture() {
     if (_isCapturing || _controller?.value.isInitialized != true) return;
     setState(() {
-      _samples.clear();
+      _window.clear();
+      _lastVideoPath = null;
+      _lastImagePath = null;
       _isCapturing = true;
       _status = 'Reading draft mark… sample 1 will start now.';
     });
@@ -132,20 +151,28 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
       final image = await controller!.takePicture();
       final result = await ref
           .read(draftOcrServiceProvider)
-          .analyzeImage(image.path);
+          .analyzeImage(image.path, stationCode: widget.stationCode);
       if (!mounted || !_isCapturing) return;
+      if (!identical(controller, _controller)) return;
       final reading = result.parsedReading;
       _lastImagePath = result.imagePath;
       _lastImageSha256 = result.imageSha256;
       _lastOcrText = result.rawOcrText;
       _lastConfidence = result.confidence;
+      _lastExtractionMetadata = result.extractionMetadata;
       if (reading == null) {
         setState(
           () => _status = 'No reliable draft mark in this sample; continuing…',
         );
         return;
       }
-      _samples.add(reading);
+      _window.add(
+        DraftSample(
+          reading,
+          DateTime.now(),
+          confidence: result.confidence > 0 ? result.confidence / 100 : null,
+        ),
+      );
       final stable = _isStable;
       final mean = _mean;
       setState(() {
@@ -162,16 +189,8 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
     }
   }
 
-  bool get _isStable {
-    if (_samples.length < 3) return false;
-    final recent = _samples.sublist(math.max(0, _samples.length - 3));
-    final minValue = recent.reduce(math.min);
-    final maxValue = recent.reduce(math.max);
-    return maxValue - minValue <= 0.03;
-  }
-
-  double get _mean =>
-      _samples.isEmpty ? 0 : _samples.reduce((a, b) => a + b) / _samples.length;
+  bool get _isStable => _window.isStable;
+  double get _mean => _window.mean ?? 0;
 
   void _finishCapture() {
     if (!_isCapturing) return;
@@ -191,7 +210,10 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
       );
       return;
     }
-    _recordShortEvidenceVideo().then((_) => _askForVerification());
+    final generation = _cameraGeneration;
+    _recordShortEvidenceVideo().then((_) {
+      if (mounted && generation == _cameraGeneration) _askForVerification();
+    });
   }
 
   Future<void> _recordShortEvidenceVideo() async {
@@ -203,7 +225,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
     while (_isTakingSample) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    if (!mounted) return;
+    if (!mounted || !identical(controller, _controller)) return;
     try {
       setState(() {
         _isRecordingEvidence = true;
@@ -211,6 +233,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
       });
       await controller.startVideoRecording();
       await Future<void>.delayed(const Duration(seconds: 5));
+      if (!mounted || !identical(controller, _controller)) return;
       final video = await controller.stopVideoRecording();
       _lastVideoPath = video.path;
       if (mounted) {
@@ -237,6 +260,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
   }
 
   Future<void> _askForVerification() async {
+    if (!mounted || _controller == null) return;
     final saved = await context.pushNamed<bool>(
       RouteNames.detectedReading,
       extra: {
@@ -248,6 +272,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
         'videoPath': _lastVideoPath,
         'imageSha256': _lastImageSha256,
         'rawOcrText': _lastOcrText,
+        'extractionMetadata': _lastExtractionMetadata,
         'sampleReadings': List<double>.from(_samples),
       },
     );
@@ -329,7 +354,7 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${_samples.length} samples',
+                            '${_samples.length} samples • ${_window.rejected.length} rejected\n${_window.samples.isEmpty ? '' : _window.samples.last.capturedAt.toLocal().toIso8601String()}',
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 12,
@@ -364,6 +389,11 @@ class _LiveDraftCameraPageState extends ConsumerState<LiveDraftCameraPage>
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  if (!previewReady && !_isInitializing)
+                    TextButton(
+                      onPressed: _initializeCamera,
+                      child: const Text('Retry camera'),
+                    ),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,

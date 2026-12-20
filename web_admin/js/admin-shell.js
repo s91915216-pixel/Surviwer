@@ -137,7 +137,7 @@
     modal.innerHTML = '<section class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="syncSettingsTitle" tabindex="-1">'
       + '<button type="button" class="admin-modal-close" data-sync-close aria-label="Close">×</button>'
       + '<div class="admin-modal-kicker">CONNECTION STATUS</div>'
-      + '<h2 id="syncSettingsTitle">App &amp; Sync Settings</h2>'
+      + '<h2 id="syncSettingsTitle">Server Connection</h2>'
       + '<p class="admin-modal-copy">The admin panel reads surveys, vessels, members and draft-reading evidence directly from the server.</p>'
       + '<div class="sync-status"><span class="status-dot-pulse" aria-hidden="true"></span><strong id="syncConnectionLabel" role="status" aria-live="polite">Checking server connection…</strong><span id="syncStatusText" role="status" aria-live="polite">Not refreshed yet</span></div>'
       + '<div class="admin-modal-actions"><button type="button" class="btn-secondary" data-sync-refresh>Refresh data</button><button type="button" class="btn-primary" data-sync-close>Close</button></div>'

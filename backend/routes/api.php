@@ -27,6 +27,8 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/surveys', [SurveyController::class, 'index']);
         Route::post('/surveys', [SurveyController::class, 'store']);
         Route::get('/surveys/{survey}', [SurveyController::class, 'show']);
+        Route::get('/surveys/{survey}/report', [SurveyController::class, 'report']);
+        Route::get('/surveys/{survey}/report.pdf', [SurveyController::class, 'reportPdf']);
         Route::match(['put', 'patch'], '/surveys/{survey}', [SurveyController::class, 'update']);
         Route::delete('/surveys/{survey}', [SurveyController::class, 'destroy']);
         Route::post('/surveys/{survey}/calculate', [SurveyController::class, 'calculate']);

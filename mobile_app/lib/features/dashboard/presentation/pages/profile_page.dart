@@ -8,6 +8,8 @@ import '../../../../app/config/app_config.dart';
 import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/storage/account_retention.dart';
+import '../../../../core/storage/local_database/database_provider.dart';
 import '../../../ships/domain/entities/ship.dart';
 
 class ProfilePage extends ConsumerStatefulWidget {
@@ -282,12 +284,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 ),
                 const SizedBox(height: 18),
                 OutlinedButton.icon(
-                  onPressed: _deleteAccount,
+                  onPressed: _saving || _uploadingPhoto ? null : _deleteAccount,
                   icon: const Icon(Icons.delete_outline, color: Colors.red),
                   label: const Text(
                     'Delete my account',
                     style: TextStyle(color: Colors.red),
                   ),
+                ),
+                TextButton(
+                  onPressed: () => context.push('/privacy'),
+                  child: const Text('Privacy and evidence storage'),
                 ),
               ],
             ),
@@ -295,6 +301,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   }
 
   Future<void> _deleteAccount() async {
+    if (_saving || _uploadingPhoto) return;
     final password = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
@@ -332,6 +339,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       password.dispose();
       return;
     }
+    setState(() => _saving = true);
     try {
       await ref
           .read(apiClientProvider)
@@ -339,13 +347,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             '/api/v1/auth/profile',
             data: {'password': password.text},
           );
+      // Account deletion revokes all tokens on the API before acknowledging.
+      await clearAccountData(ref.read(appDatabaseProvider));
       await ref.read(apiClientProvider).clearAccessToken();
       await ref.read(apiClientProvider).clearCachedUser();
-      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      if (mounted) context.goNamed(RouteNames.home);
     } catch (error) {
       if (mounted) _message('Could not delete account: $error');
     } finally {
       password.dispose();
+      if (mounted) setState(() => _saving = false);
     }
   }
 

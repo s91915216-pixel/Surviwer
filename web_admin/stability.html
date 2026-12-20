@@ -11,6 +11,9 @@
   <link rel="stylesheet" href="css/shared.css">
   <script src="js/auth.js"></script>
   <script src="js/admin-shell.js"></script>
+  <link rel="stylesheet" href="css/admin-review.css">
+  <script src="js/admin-utils.js"></script>
+  <script src="js/admin-ui.js"></script>
 </head>
 <body>
 
@@ -52,7 +55,7 @@
           <li>
             <a href="surveyors.html" class="nav-link">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span>Surveyors</span>
+              <span>Users &amp; Surveyors</span>
             </a>
           </li>
           <li>
@@ -64,7 +67,7 @@
           <li>
             <a href="#settings" class="nav-link" data-settings-toggle>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              <span>App & Sync Settings</span>
+              <span>Server Connection</span>
             </a>
           </li>
         </ul>
@@ -201,16 +204,17 @@
       document.getElementById('testResultDisp').textContent = '—';
       try {
         const res = await window.VesselSurveyAuth.request('/api/v1/vessels/' + encodeURIComponent(id));
-        hydroPoints = res.hydrostatic_points || [];
+        hydroPoints = (res.hydrostatic_points || []).slice().sort((a, b) => Number(a.draft_m) - Number(b.draft_m));
+        if (new Set(hydroPoints.map(p => Number(p.draft_m))).size !== hydroPoints.length) throw new Error('Duplicate hydrostatic drafts. Replace the table.');
         document.getElementById('tableStatusBadge').innerText = hydroPoints.length >= 2
-          ? 'Table Active (' + hydroPoints.length + ' Draft Intervals)'
+          ? 'Table Active (' + hydroPoints.length + ' rows; showing all)'
           : 'No Hydrostatic Data';
         const body = document.getElementById('hydroBody');
         if (!hydroPoints.length) {
           body.innerHTML = '          <tr><td colspan="5" style="text-align:center;color:#64748B;padding:20px;">No hydrostatic points uploaded yet. Upload a CSV with draft, displacement, TPC, LCF, and MTC columns.</td></tr>';
           document.getElementById('testResultDisp').textContent = '—';
         } else {
-          body.innerHTML = hydroPoints.slice(0, 60).map(p => `<tr>
+          body.innerHTML = hydroPoints.map(p => `<tr>
             <td><strong>${Number(p.draft_m).toFixed(2)} m</strong></td>
             <td>${Number(p.displacement_mt).toLocaleString()} MT</td>
             <td>${Number(p.tpc_mt_per_cm || 0).toFixed(2)}</td>
@@ -286,7 +290,7 @@
       const vesselId = document.getElementById('vesselSelect').value;
       if (!file) return;
       if (!vesselId) {
-        alert('Select a vessel before uploading hydrostatic data.');
+        AdminUI.notify('Select a vessel before uploading hydrostatic data.');
         event.target.value = '';
         return;
       }
@@ -294,7 +298,7 @@
         const text = (await file.text()).replace(/^\uFEFF/, '');
         const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         if (!lines.length) {
-          alert('The selected CSV file is empty.');
+          AdminUI.notify('The selected CSV file is empty.');
           return;
         }
         const separator = lines[0].includes(';') ? ';' : ',';
@@ -319,7 +323,7 @@
         if (hasHeader) {
           columnIndexes = columns.map(column => firstColumns.findIndex(header => column.aliases.includes(header)));
           if (columns.some((column, index) => column.required && columnIndexes[index] < 0)) {
-            alert('The CSV header must include draft, displacement, TPC, LCF, and MTC columns.');
+            AdminUI.notify('The CSV header must include draft, displacement, TPC, LCF, and MTC columns.');
             return;
           }
           lines.shift();
@@ -355,16 +359,16 @@
           points.push(point);
         }
         if (invalidRows) {
-          alert(invalidRows + ' CSV row(s) contain invalid or out-of-range values. No data was uploaded.');
+          AdminUI.notify(invalidRows + ' CSV row(s) contain invalid or out-of-range values. No data was uploaded.');
           return;
         }
         if (points.length < 2) {
-          alert('The CSV must contain at least two valid hydrostatic data rows.');
+          AdminUI.notify('The CSV must contain at least two valid hydrostatic data rows.');
           return;
         }
         const drafts = points.map(point => point.draft_m);
         if (new Set(drafts).size !== drafts.length) {
-          alert('Draft values must be unique.');
+          AdminUI.notify('Draft values must be unique.');
           return;
         }
         points.sort((a, b) => a.draft_m - b.draft_m);
@@ -372,10 +376,10 @@
           method: 'POST',
           body: JSON.stringify({ points }),
         });
-        alert('Uploaded ' + points.length + ' hydrostatic points successfully.');
+        AdminUI.notify('Uploaded ' + points.length + ' hydrostatic points successfully.');
         await changeVessel();
       } catch (err) {
-        alert(err.message || 'The CSV file could not be read or uploaded.');
+        AdminUI.notify(err.message || 'The CSV file could not be read or uploaded.');
       } finally {
         event.target.value = '';
       }

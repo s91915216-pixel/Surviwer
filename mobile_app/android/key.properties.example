@@ -1,0 +1,6 @@
+# Copy to key.properties locally or create it in CI from secret storage.
+# The actual key.properties and all signing keys are ignored by Git.
+storeFile=/absolute/path/to/production-keystore.jks
+storePassword=SET_FROM_SECRET_STORAGE
+keyAlias=production
+keyPassword=SET_FROM_SECRET_STORAGE

@@ -12,6 +12,9 @@
   <script src="js/auth.js"></script>
   <script src="js/admin-data.js"></script>
   <script src="js/admin-shell.js"></script>
+  <link rel="stylesheet" href="css/admin-review.css">
+  <script src="js/admin-utils.js"></script>
+  <script src="js/admin-ui.js"></script>
 </head>
 <body>
 
@@ -53,7 +56,7 @@
           <li>
             <a href="surveyors.html" class="nav-link">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span>Surveyors</span>
+              <span>Users &amp; Surveyors</span>
             </a>
           </li>
           <li>
@@ -65,7 +68,7 @@
           <li>
             <a href="#settings" class="nav-link" data-settings-toggle>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              <span>App & Sync Settings</span>
+              <span>Server Connection</span>
             </a>
           </li>
         </ul>
@@ -76,7 +79,7 @@
       <div class="offline-sync-card">
         <div class="offline-status-row">
           <span class="status-dot-pulse"></span>
-        <span>Live server connected</span>
+        <span data-connection-status>Checking server connection…</span>
         </div>
       </div>
     </div>
@@ -98,7 +101,7 @@
       <div class="toolbar-row">
         <div class="search-input-box">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="surveySearch" placeholder="Search survey ID or ship..." oninput="filterSurveys()">
+          <input type="text" id="surveySearch" aria-label="Search surveys by ID or vessel" placeholder="Search survey ID or ship..." oninput="filterSurveys()">
         </div>
 
         <div class="filter-pills-row">
@@ -124,13 +127,13 @@
               <div class="vessel-sub" id="inspSub">Select a survey from the list</div>
             </div>
             <div class="inspector-actions">
-              <button class="btn-approve" id="approveAuditButton" type="button">
+              <button class="btn-approve" id="approveAuditButton" type="button" disabled>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                Approve Audit
+                <span data-approve-label>Approve Audit</span>
               </button>
-              <button class="btn-pdf" id="editSurveyButton" type="button">Edit B/L</button>
-              <button class="btn-pdf" id="deleteSurveyButton" type="button" style="color:#DC2626;border-color:#FECACA;">Delete</button>
-              <button class="btn-pdf" id="printReportButton" type="button">
+              <button class="btn-pdf" id="editSurveyButton" type="button" disabled>Edit B/L</button>
+              <button class="btn-pdf" id="deleteSurveyButton" type="button" disabled style="color:#DC2626;border-color:#FECACA;">Delete</button>
+              <button class="btn-pdf" id="printReportButton" type="button" disabled>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 PDF Report
               </button>
@@ -256,7 +259,8 @@
       document.getElementById('markAS').innerText = as + ' m';
       ['FP', 'FS', 'MP', 'MS', 'AP', 'AS'].forEach(mark => {
         const status = document.getElementById('mark' + mark + 'Status');
-        status.innerText = isVerified ? 'Survey Verified' : 'Manual Edit';
+        const value = {FP:fp,FS:fs,MP:mp,MS:ms,AP:ap,AS:as}[mark];
+        status.innerText = value === '—' || value == null || value === '' ? 'Missing' : (isVerified ? 'Approved survey' : 'Recorded reading');
         status.style.color = isVerified ? '#15803D' : '#B45309';
       });
 
@@ -265,28 +269,31 @@
       document.getElementById('hydroDisp').innerText = disp;
       document.getElementById('hydroDwt').innerText = dwt;
 
-      const hasBl = blMt > 0;
-      const hasShore = shoreMt > 0;
+      const hasBl = blMt != null && Number.isFinite(blMt);
+      const hasShore = shoreMt != null && Number.isFinite(shoreMt);
 
       document.getElementById('finBL').innerText = hasBl ? blMt.toLocaleString() + ' MT' : 'Not Entered';
-      document.getElementById('finDraft').innerText = draftMt.toLocaleString() + ' MT';
+      document.getElementById('finDraft').innerText = draftMt == null ? '—' : draftMt.toLocaleString() + ' MT';
       document.getElementById('finShore').innerText = hasShore ? shoreMt.toLocaleString() + ' MT' : 'Not Entered';
 
       const discTile = document.getElementById('finDiscTile');
       const discBadge = document.getElementById('finDiscBadge');
-      if (!hasShore) {
+      if (!hasShore || draftMt == null) {
         document.getElementById('finDisc').innerText = '—';
         discTile.className = 'hydro-tile';
         discBadge.className = 'disc-badge-green';
         discBadge.innerText = 'Awaiting Shore Scale';
       } else {
         const diffMt = shoreMt - draftMt;
-        const diffPct = draftMt > 0 ? (diffMt / draftMt) * 100 : 0;
+        const diffPct = draftMt > 0 ? (diffMt / draftMt) * 100 : null;
         const sign = diffMt > 0 ? '+' : '';
         const isOverLimit = Math.abs(diffPct) > 0.5;
-        document.getElementById('finDisc').innerText = sign + diffMt.toLocaleString() + ' MT (' + sign + diffPct.toFixed(2) + '%)';
+        document.getElementById('finDisc').innerText = sign + diffMt.toLocaleString() + ' MT (' + sign + (diffPct == null ? 'N/A' : diffPct.toFixed(2)) + '%)';
 
-        if (isOverLimit) {
+        if (diffPct == null) {
+          discTile.className = 'hydro-tile';
+          discBadge.innerText = 'Percentage unavailable for zero draft cargo';
+        } else if (isOverLimit) {
           discTile.className = 'hydro-tile hydro-tile-danger';
           discBadge.className = 'disc-badge-red';
           discBadge.innerText = '> 0.5% Discrepancy';

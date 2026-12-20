@@ -1,4 +1,10 @@
 import 'package:go_router/go_router.dart';
+import '../../features/dashboard/presentation/pages/privacy_page.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_client.dart';
+import '../../features/synchronization/presentation/pages/sync_status_page.dart';
+import '../../core/errors/app_exception.dart';
+import '../config/app_config.dart';
 
 import '../../features/admin/presentation/pages/admin_dashboard_page.dart';
 import '../../features/admin/presentation/pages/admin_fleet_page.dart';
@@ -14,6 +20,7 @@ import '../../features/ships/domain/entities/ship.dart';
 import '../../features/ships/presentation/pages/select_ship_page.dart';
 import '../../features/ships/presentation/pages/ship_particulars_page.dart';
 import '../../features/draft_survey/presentation/pages/calculated_drafts_page.dart';
+import '../../features/draft_survey/presentation/providers/active_survey_provider.dart';
 import '../../features/draft_survey/presentation/pages/calculation_result_page.dart';
 import '../../features/draft_survey/presentation/pages/capture_drafts_page.dart';
 import '../../features/draft_survey/presentation/pages/live_draft_camera_page.dart';
@@ -27,7 +34,54 @@ import 'route_names.dart';
 
 final GoRouter appRouter = GoRouter(
   initialLocation: '/',
+  refreshListenable: sessionRevision,
+  redirect: (context, state) async {
+    if (state.uri.path == '/' || state.uri.path == '/privacy') return null;
+    final container = ProviderScope.containerOf(context);
+    final api = container.read(apiClientProvider);
+    final token = await api.readAccessToken();
+    if (token == null || token.isEmpty) return '/';
+    try {
+      final previousUser = await api.readCachedUser();
+      final response = await api.get<Map<String, dynamic>>('/api/v1/auth/me');
+      final user = response.data?['user'] as Map<String, dynamic>?;
+      if (user == null ||
+          user['is_active'] != true ||
+          (previousUser != null && previousUser['role'] != user['role'])) {
+        await api.clearAccessToken();
+        await api.clearCachedUser();
+        return '/';
+      }
+      await api.saveCachedUser(user);
+      if (state.uri.path.startsWith('/admin') && user['role'] != 'admin')
+        return '/dashboard';
+    } catch (error) {
+      if (error is ApiException &&
+          (error.statusCode == 401 || error.statusCode == 403))
+        return '/';
+      if (state.uri.path.startsWith('/admin') ||
+          !AppConfig.allowOfflineAccess ||
+          !await api.hasValidOfflineSession())
+        return '/';
+    }
+    final calculationRoutes = {
+      '/calculated-drafts',
+      '/calculation-result',
+      '/survey-summary',
+      '/survey-report',
+    };
+    if (calculationRoutes.contains(state.uri.path)) {
+      final survey = container.read(activeSurveyProvider);
+      if (survey.validationError != null) return '/draft-readings-summary';
+    }
+    return null;
+  },
   routes: <RouteBase>[
+    GoRoute(path: '/privacy', builder: (context, state) => const PrivacyPage()),
+    GoRoute(
+      path: '/sync-status',
+      builder: (context, state) => const SyncStatusPage(),
+    ),
     GoRoute(
       name: RouteNames.home,
       path: '/',
@@ -114,6 +168,8 @@ final GoRouter appRouter = GoRouter(
           videoPath: extra?['videoPath'] as String?,
           imageSha256: extra?['imageSha256'] as String?,
           rawOcrText: extra?['rawOcrText'] as String?,
+          extractionMetadata:
+              extra?['extractionMetadata'] as Map<String, dynamic>? ?? const {},
           sampleReadings:
               (extra?['sampleReadings'] as List<dynamic>?)
                   ?.whereType<num>()

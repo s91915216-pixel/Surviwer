@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Survey privacy and data handling</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:20px;color:#18334b}h1{line-height:1.2}</style></head><body>
+<h1>Vessel Draft Survey: privacy and data handling</h1>
+<p>Survey evidence can include camera photos, short silent videos, OCR text, confirmed measurements, correction reasons, account identity and timestamps. It is processed for vessel draft surveys and review.</p>
+<h2>Access and sharing</h2><p>Authenticated access is controlled by account role, survey ownership and vessel assignment. Administrators manage access. Report sharing occurs when a user chooses a recipient or application.</p>
+<h2>Device storage</h2><p>The mobile app retains records and media in private app storage for offline work and synchronization. Credentials use platform secure storage. Android automatic app backup is disabled. Use a protected, encrypted device for sensitive surveys.</p>
+<h2>Retention and account requests</h2><p>Pending uploads remain until acknowledged. Confirmed device logout offers to clear local records and retained media, including pending work. Server audit records may require retention after account deactivation. An account owning survey audit records cannot be silently deleted through the application.</p>
+<p>Contact your assigned administrator or the organization operating this deployment for its retention period, privacy contact, access/correction requests and account-deletion process. This deployment information must be supplemented by that organization’s approved policy and store declarations before public release.</p>
+</body></html>

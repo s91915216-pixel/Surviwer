@@ -8,13 +8,11 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_dimensions.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/router/route_names.dart';
-import '../../../authentication/data/repositories/api_auth_repository.dart';
+import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/errors/app_exception.dart';
 
-final apiAuthRepositoryProvider = Provider<ApiAuthRepository>(
-  (ref) => ApiAuthRepository(ref.watch(apiClientProvider)),
-);
+final apiAuthRepositoryProvider = authRepositoryProvider;
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -200,6 +198,13 @@ class _HomePageState extends ConsumerState<HomePage> {
                               foregroundColor: Colors.white,
                             ),
                           ),
+                          TextButton(
+                            onPressed: () => context.push('/privacy'),
+                            child: const Text(
+                              'Privacy and evidence storage',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
                           const SizedBox(height: AppSpacing.sm),
                           TextButton.icon(
                             onPressed: _showOfflineNotice,
@@ -241,15 +246,21 @@ class _HomePageState extends ConsumerState<HomePage> {
     try {
       final token = await ref.read(apiClientProvider).readAccessToken();
       if (token == null || token.isEmpty) return;
-      await ref
+      final response = await ref
           .read(apiClientProvider)
           .get<Map<String, dynamic>>('/api/v1/auth/me');
+      final user = response.data?['user'] as Map<String, dynamic>?;
+      if (user == null || user['is_active'] != true)
+        throw const ApiException('Account is inactive.', statusCode: 403);
+      await ref.read(apiClientProvider).saveCachedUser(user);
       if (mounted) context.goNamed(RouteNames.dashboard);
     } catch (error) {
-      final serverRejected = error is ApiException && error.statusCode != null;
+      final serverRejected =
+          error is ApiException &&
+          (error.statusCode == 401 || error.statusCode == 403);
       if (!serverRejected &&
           AppConfig.allowOfflineAccess &&
-          await ref.read(apiClientProvider).readCachedUser() != null) {
+          await ref.read(apiClientProvider).hasValidOfflineSession()) {
         if (mounted) context.goNamed(RouteNames.dashboard);
       } else {
         await ref.read(apiClientProvider).clearAccessToken();
@@ -300,6 +311,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _showForgotPassword() async {
+    final formKey = GlobalKey<FormState>();
     final identifierController = TextEditingController();
     final codeController = TextEditingController();
     final passwordController = TextEditingController();
@@ -310,34 +322,47 @@ class _HomePageState extends ConsumerState<HomePage> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Reset password'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: identifierController,
-                decoration: const InputDecoration(
-                  labelText: 'Email or mobile number',
-                ),
-              ),
-              if (challengeId != null) ...[
-                const SizedBox(height: 10),
-                TextField(
-                  controller: codeController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: identifierController,
+                  validator: (v) => (v?.trim().length ?? 0) < 3
+                      ? 'Enter a valid email, username or mobile number.'
+                      : null,
                   decoration: const InputDecoration(
-                    labelText: '6-digit verification code',
+                    labelText: 'Email or mobile number',
                   ),
                 ),
-                TextField(
-                  controller: passwordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'New password (8+ characters)',
+                if (challengeId != null) ...[
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: codeController,
+                    validator: (v) =>
+                        v == null || !RegExp(r'^\d{6}$').hasMatch(v.trim())
+                        ? 'Enter the 6-digit code. Codes expire after 10 minutes.'
+                        : null,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: const InputDecoration(
+                      labelText: '6-digit verification code',
+                    ),
                   ),
-                ),
+                  TextFormField(
+                    controller: passwordController,
+                    validator: (v) => (v?.length ?? 0) < 8
+                        ? 'Use at least 8 characters.'
+                        : null,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'New password (8+ characters)',
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
           actions: [
             TextButton(
@@ -350,7 +375,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               onPressed: busy
                   ? null
                   : () async {
-                      if (identifierController.text.trim().isEmpty) return;
+                      if (!formKey.currentState!.validate()) return;
                       setDialogState(() => busy = true);
                       try {
                         if (challengeId == null) {
@@ -408,6 +433,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _showOtpLogin() async {
+    final formKey = GlobalKey<FormState>();
     final identifierController = TextEditingController(
       text: _usernameController.text.trim(),
     );
@@ -419,28 +445,38 @@ class _HomePageState extends ConsumerState<HomePage> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Login with OTP'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: identifierController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email or mobile number',
-                ),
-              ),
-              if (challengeId != null) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: codeController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: identifierController,
+                  validator: (v) => (v?.trim().length ?? 0) < 3
+                      ? 'Enter a valid email, username or mobile number.'
+                      : null,
+                  keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
-                    labelText: '6-digit verification code',
+                    labelText: 'Email or mobile number',
                   ),
                 ),
+                if (challengeId != null) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: codeController,
+                    validator: (v) =>
+                        v == null || !RegExp(r'^\d{6}$').hasMatch(v.trim())
+                        ? 'Enter the 6-digit code. Codes expire after 10 minutes.'
+                        : null,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: const InputDecoration(
+                      labelText: '6-digit verification code',
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
           actions: [
             TextButton(
@@ -453,7 +489,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               onPressed: busy
                   ? null
                   : () async {
-                      if (identifierController.text.trim().isEmpty) return;
+                      if (!formKey.currentState!.validate()) return;
                       setDialogState(() => busy = true);
                       try {
                         if (challengeId == null) {
@@ -524,6 +560,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _showRegister() async {
+    final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController();
     final emailController = TextEditingController();
     final passwordController = TextEditingController();
@@ -534,34 +571,53 @@ class _HomePageState extends ConsumerState<HomePage> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Create account'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(labelText: 'Full name'),
-                ),
-                TextField(
-                  controller: emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                ),
-                TextField(
-                  controller: passwordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Password (8+ characters)',
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nameController,
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? 'Enter your full name.'
+                        : null,
+                    decoration: const InputDecoration(labelText: 'Full name'),
                   ),
-                ),
-                TextField(
-                  controller: confirmController,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Confirm password',
+                  TextFormField(
+                    controller: emailController,
+                    validator: (v) =>
+                        v == null ||
+                            !RegExp(
+                              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                            ).hasMatch(v.trim())
+                        ? 'Enter a valid email address.'
+                        : null,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(labelText: 'Email'),
                   ),
-                ),
-              ],
+                  TextFormField(
+                    controller: passwordController,
+                    validator: (v) => (v?.length ?? 0) < 8
+                        ? 'Use at least 8 characters.'
+                        : null,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Password (8+ characters)',
+                    ),
+                  ),
+                  TextFormField(
+                    controller: confirmController,
+                    validator: (v) => v != passwordController.text
+                        ? 'Passwords do not match.'
+                        : null,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Confirm password',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -575,6 +631,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               onPressed: busy
                   ? null
                   : () async {
+                      if (!formKey.currentState!.validate()) return;
                       if (nameController.text.trim().isEmpty ||
                           emailController.text.trim().isEmpty ||
                           passwordController.text.length < 8) {

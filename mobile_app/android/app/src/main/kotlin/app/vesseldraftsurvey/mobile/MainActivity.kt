@@ -1,4 +1,4 @@
-package com.example.surviwer
+package app.vesseldraftsurvey.mobile
 
 import io.flutter.embedding.android.FlutterActivity
 

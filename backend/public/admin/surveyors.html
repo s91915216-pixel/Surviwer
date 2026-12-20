@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Surveyors Management — Vessel Draft Survey</title>
+  <title>Users &amp; Surveyors — Vessel Draft Survey</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
@@ -11,6 +11,9 @@
   <link rel="stylesheet" href="css/shared.css">
   <script src="js/auth.js"></script>
   <script src="js/admin-shell.js"></script>
+  <link rel="stylesheet" href="css/admin-review.css">
+  <script src="js/admin-utils.js"></script>
+  <script src="js/admin-ui.js"></script>
 </head>
 <body>
 
@@ -52,7 +55,7 @@
           <li>
             <a href="surveyors.html" class="nav-link active">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span>Surveyors</span>
+              <span>Users &amp; Surveyors</span>
             </a>
           </li>
           <li>
@@ -64,7 +67,7 @@
           <li>
             <a href="#settings" class="nav-link" data-settings-toggle>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              <span>App & Sync Settings</span>
+              <span>Server Connection</span>
             </a>
           </li>
         </ul>
@@ -74,18 +77,18 @@
     <div class="sidebar-footer">
       <div class="offline-sync-card">
         <span class="status-dot-pulse"></span>
-        <span>Live server connected</span>
+        <span data-connection-status>Checking server connection…</span>
       </div>
     </div>
   </aside>
 
   <div class="main-wrapper">
     <header class="top-header">
-      <h1 class="header-title">Surveyors Management</h1>
+      <h1 class="header-title">Users &amp; Surveyors</h1>
       <div class="header-actions">
         <button class="btn-primary" onclick="openAddSurveyor()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span>Add Surveyor</span>
+          <span>Add Account</span>
         </button>
       </div>
     </header>
@@ -95,13 +98,14 @@
       <div class="toolbar-row">
         <div class="search-input-box">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="surveyorSearch" placeholder="Search surveyor name or ID..." oninput="filterSurveyors()">
+          <input type="text" id="surveyorSearch" aria-label="Search users by name or ID" placeholder="Search accounts by name or ID..." oninput="filterSurveyors()">
         </div>
 
         <div class="filter-pills-row">
           <button class="filter-pill active" id="allMembersFilter" onclick="setFilter('all', this)">All (0)</button>
           <button class="filter-pill" id="activeMembersFilter" onclick="setFilter('active', this)">Active (0)</button>
           <button class="filter-pill" id="inactiveMembersFilter" onclick="setFilter('inactive', this)">Inactive (0)</button>
+          <button class="filter-pill" id="recentMembersFilter" onclick="setFilter('recent', this)">Seen in 15m (0)</button>
         </div>
       </div>
 
@@ -109,7 +113,7 @@
         <table>
           <thead>
             <tr>
-              <th>Surveyor Profile</th>
+              <th>Account Profile</th>
               <th>Base Port</th>
               <th>Assigned Vessel</th>
               <th>Status</th>
@@ -125,40 +129,40 @@
   </div>
 
   <div class="modal-overlay" id="surveyorModal" onclick="closeModal(event)">
-    <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3 class="modal-title" id="modalTitle">Add New Surveyor</h3>
-        <button class="close-btn" onclick="closeModal()">&times;</button>
+        <h3 class="modal-title" id="modalTitle">Add Account</h3>
+        <button class="close-btn" type="button" aria-label="Close user form" onclick="closeModal()">&times;</button>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Full Name &amp; Title *</label>
-        <input type="text" class="form-input" id="nameInput" placeholder="e.g. Capt. Rajesh Sharma">
+        <label class="form-label" for="nameInput">Full Name &amp; Title *</label>
+        <input type="text" class="form-input" id="nameInput" autocomplete="name" required placeholder="e.g. Capt. Rajesh Sharma">
       </div>
 
       <div class="form-group">
-        <label class="form-label">Username</label>
-        <input type="text" class="form-input" id="usernameInput" placeholder="e.g. rsharma">
+        <label class="form-label" for="usernameInput">Username</label>
+        <input type="text" class="form-input" id="usernameInput" autocomplete="username" placeholder="e.g. rsharma">
       </div>
 
       <div class="form-group">
-        <label class="form-label">Email *</label>
-        <input type="email" class="form-input" id="contactInput" placeholder="e.g. r.sharma@maritime-survey.com">
+        <label class="form-label" for="contactInput">Email *</label>
+        <input type="email" class="form-input" id="contactInput" autocomplete="email" required placeholder="e.g. r.sharma@maritime-survey.com">
       </div>
 
       <div class="form-group">
-        <label class="form-label">Base Port</label>
+        <label class="form-label" for="basePortInput">Base Port</label>
         <input type="text" class="form-input" id="basePortInput" placeholder="e.g. Mumbai">
       </div>
 
       <div class="form-group">
-        <label class="form-label" id="passwordLabel">Password *</label>
-        <input type="password" class="form-input" id="passwordInput" placeholder="Minimum 6 characters">
+        <label class="form-label" id="passwordLabel" for="passwordInput">Password *</label>
+        <input type="password" class="form-input" id="passwordInput" autocomplete="new-password" placeholder="Minimum 8 characters">
       </div>
 
       <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label class="form-label">Role *</label>
+          <label class="form-label" for="roleInput">Role *</label>
           <select class="form-input" id="roleInput">
             <option value="surveyor">Surveyor</option>
             <option value="user">User</option>
@@ -166,7 +170,7 @@
           </select>
         </div>
         <div>
-          <label class="form-label">Status *</label>
+          <label class="form-label" for="activeInput">Status *</label>
           <select class="form-input" id="activeInput">
             <option value="true">Active</option>
             <option value="false">Inactive</option>
@@ -175,13 +179,15 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">Assigned Vessel</label>
+        <label class="form-label" for="approvalInput">Surveyor approval</label>
+        <select class="form-input" id="approvalInput"><option value="approved">Approved</option><option value="pending">Pending review</option><option value="rejected">Rejected</option></select>
+        <label class="form-label" for="vesselInput">Assigned Vessel</label>
         <select class="form-input" id="vesselInput">
           <option value="">Unassigned</option>
         </select>
       </div>
 
-      <button class="btn-primary button-full-width" id="saveSurveyorBtn" onclick="saveSurveyor()">
+      <button class="btn-primary button-full-width" id="saveSurveyorBtn" type="button" onclick="saveSurveyor()">
         Save User Account
       </button>
     </div>
@@ -191,9 +197,26 @@
     let usersCache = [];
     let vesselsCache = [];
     let editingUserId = null;
+    let hasLoadedUsers = false;
+    let memberFilter = 'all';
 
     function escapeHtml(v) {
       return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    function activityLabel(value) {
+      if (!value) return 'No app activity recorded';
+      const lastActive = new Date(value);
+      if (!Number.isFinite(lastActive.getTime())) return 'Activity unavailable';
+      const elapsed = Date.now() - lastActive.getTime();
+      if (elapsed >= 0 && elapsed < 15 * 60 * 1000) return 'Seen within 15 minutes';
+      return 'Last seen ' + lastActive.toLocaleString();
+    }
+
+    function recentlyActive(value) {
+      if (!value) return false;
+      const elapsed = Date.now() - new Date(value).getTime();
+      return Number.isFinite(elapsed) && elapsed >= 0 && elapsed < 15 * 60 * 1000;
     }
 
     async function loadUsers() {
@@ -204,8 +227,19 @@
         usersCache = res.users || [];
         renderUsers(usersCache);
         updateMemberFilters();
+        hasLoadedUsers = true;
+        auth.clearNotice('userDataNotice');
+        return true;
       } catch (err) {
-        console.error(err);
+        if (err instanceof TypeError) auth.setConnectionStatus('Connection unavailable', 'offline');
+        auth.showNotice(
+          'userDataNotice',
+          hasLoadedUsers
+            ? 'User data could not be refreshed. The previously loaded data is still shown.'
+            : 'User data could not be loaded. Check the server connection and refresh the page.',
+        );
+        console.error('Could not load user accounts.', err);
+        return false;
       }
     }
 
@@ -217,20 +251,24 @@
       }
       body.innerHTML = list.map(u => {
         const active = u.is_active !== false;
-        return `<tr data-status="${active ? 'active' : 'inactive'}">
+        return `<tr data-status="${active ? 'active' : 'inactive'}" data-user-id="${escapeHtml(u.id)}" data-activity="${recentlyActive(u.last_active_at) ? 'recent' : 'stale'}">
           <td>
             <span class="surveyor-name">${escapeHtml(u.name)}</span>
             <span class="surveyor-id">${escapeHtml(u.username || ('USR-' + u.id))}</span>
+            <span class="surveyor-id">Role: ${escapeHtml(u.role || 'user')} · ${escapeHtml(u.approval_status || (u.is_approved === false ? 'Pending approval' : 'Approval not recorded'))}</span>
+            <span class="surveyor-id">Registered ${escapeHtml(u.created_at ? new Date(u.created_at).toLocaleDateString() : 'date unavailable')}</span>
+            <span class="surveyor-id surveyor-last-active">${escapeHtml(activityLabel(u.last_active_at))}</span>
           </td>
           <td>${escapeHtml(u.base_port || '—')}</td>
           <td>${escapeHtml((u.default_vessel && u.default_vessel.name) || 'Unassigned')}</td>
           <td><span class="badge ${active ? 'badge-active' : 'badge-inactive'}">${active ? 'Active' : 'Inactive'}</span></td>
           <td class="text-right" style="display:flex;gap:8px;justify-content:flex-end;">
-            <button class="btn-action" onclick="editSurveyor(${u.id})">Edit</button>
-            <button class="btn-action" style="color:#DC2626;border-color:#FECACA;" onclick="deleteSurveyor(${u.id}, '${escapeHtml(u.name)}')">Delete</button>
+            <button class="btn-action" type="button" data-user-action="edit" data-user-id="${escapeHtml(u.id)}">Edit</button>
+            <button class="btn-action" type="button" data-user-action="delete" data-user-id="${escapeHtml(u.id)}" style="color:#DC2626;border-color:#FECACA;">Delete</button>
           </td>
         </tr>`;
       }).join('');
+      applyMemberFilters();
     }
 
     function openAddSurveyor() {
@@ -243,6 +281,7 @@
       document.getElementById('passwordInput').value = '';
       document.getElementById('passwordLabel').innerText = 'Password *';
       document.getElementById('roleInput').value = 'surveyor';
+      document.getElementById('approvalInput').value = 'pending';
       document.getElementById('activeInput').value = 'true';
       populateVesselOptions();
       document.getElementById('vesselInput').value = '';
@@ -250,7 +289,7 @@
     }
 
     function editSurveyor(id) {
-      const u = usersCache.find(x => x.id === id);
+      const u = usersCache.find(x => String(x.id) === String(id));
       if (!u) return;
       editingUserId = id;
       document.getElementById('modalTitle').innerText = 'Edit User: ' + u.name;
@@ -261,6 +300,7 @@
       document.getElementById('passwordInput').value = '';
       document.getElementById('passwordLabel').innerText = 'New Password (optional)';
       document.getElementById('roleInput').value = u.role || 'surveyor';
+      document.getElementById('approvalInput').value = u.approval_status || 'approved';
       document.getElementById('activeInput').value = u.is_active === false ? 'false' : 'true';
       populateVesselOptions();
       document.getElementById('vesselInput').value = u.default_vessel_id || '';
@@ -281,12 +321,13 @@
       const is_active = document.getElementById('activeInput').value === 'true';
       const default_vessel_id = document.getElementById('vesselInput').value || null;
 
-      if (!name || !email || (!editingUserId && password.length < 6)) {
-        alert('Name, Email, and Password (min 6 chars for new user) are required.');
+      if (!name || !email || (!editingUserId && password.length < 8)) {
+        AdminUI.notify('Name, Email, and Password (min 8 chars for new user) are required.');
         return;
       }
 
-      const payload = { name, username: username || null, email, base_port: base_port || null, default_vessel_id, role, is_active };
+      const approval_status = role === 'surveyor' ? document.getElementById('approvalInput').value : 'approved';
+      const payload = { approval_status, name, username: username || null, email, base_port: base_port || null, default_vessel_id, role, is_active };
       if (password) payload.password = password;
 
       const btn = document.getElementById('saveSurveyorBtn');
@@ -306,62 +347,141 @@
         closeModal();
         await loadUsers();
       } catch (err) {
-        alert(err.message || 'Could not save user.');
+        AdminUI.notify(err.message || 'Could not save user.');
       } finally {
         btn.disabled = false;
       }
     }
 
     async function deleteSurveyor(id, name) {
-      if (!confirm('Delete user "' + name + '"?')) return;
+      const me = JSON.parse(sessionStorage.getItem('vessel_draft_admin_user') || '{}');
+      if (String(me.id) === String(id)) { AdminUI.notify('You cannot delete your signed-in account.'); return; }
+      if (!await AdminUI.confirm('Delete user "' + name + '"?')) return;
       try {
         await window.VesselSurveyAuth.request('/api/v1/admin/users/' + id, {
           method: 'DELETE',
         });
         await loadUsers();
+        AdminUI.notify('Deletion completed. An audit record was retained on the server.');
       } catch (err) {
-        alert(err.message || 'Could not delete user.');
+        AdminUI.notify(err.message || 'Could not delete user.');
       }
     }
 
     function filterSurveyors() {
-      const q = document.getElementById('surveyorSearch').value.toLowerCase();
-      const rows = document.querySelectorAll('#surveyorsBody tr');
-      rows.forEach(r => {
-        r.style.display = r.innerText.toLowerCase().includes(q) ? '' : 'none';
-      });
+      applyMemberFilters();
     }
 
     function setFilter(filter, btn) {
+      memberFilter = filter;
       document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
       btn.classList.add('active');
+      applyMemberFilters();
+    }
+
+    function applyMemberFilters() {
+      const query = document.getElementById('surveyorSearch').value.toLowerCase();
+      let count = 0;
       const rows = document.querySelectorAll('#surveyorsBody tr');
       rows.forEach(row => {
-        row.style.display = (filter === 'all' || row.getAttribute('data-status') === filter) ? '' : 'none';
+        const statusMatches = memberFilter === 'all'
+          || (memberFilter === 'recent'
+            ? row.getAttribute('data-activity') === 'recent'
+            : row.getAttribute('data-status') === memberFilter);
+        const user = usersCache.find(u => String(u.id) === row.dataset.userId);
+        const fieldsMatch = !user || [
+          ['roleFilter', user.role || 'user'], ['portFilter', user.base_port || ''],
+          ['vesselFilter', user.default_vessel_id || ''],
+          ['approvalFilter', user.approval_status || (user.is_approved === false ? 'pending' : 'unrecorded')],
+        ].every(([id, value]) => !document.getElementById(id)?.value || document.getElementById(id).value === String(value));
+        const match = statusMatches && fieldsMatch && row.innerText.toLowerCase().includes(query);
+        row.style.display = match ? '' : 'none'; if (match && user) count++;
       });
+      let label = document.getElementById('memberResultCount');
+      if (!label) { label = document.createElement('p'); label.id = 'memberResultCount'; label.setAttribute('role', 'status'); document.querySelector('.toolbar-row').after(label); }
+      label.textContent = count ? count + ' matching account(s)' : 'No accounts match the selected filters.';
+
     }
 
     function updateMemberFilters() {
+      let controls = document.getElementById('memberFilterControls');
+      if (!controls) { controls = document.createElement('div'); controls.id = 'memberFilterControls'; controls.className = 'member-filters'; document.querySelector('.toolbar-row').append(controls); }
+      const configs = [
+        ['roleFilter','All roles', u => u.role || 'user'],
+        ['portFilter','All base ports',u => u.base_port || ''],
+        ['vesselFilter','All assigned vessels',u => u.default_vessel_id || ''],
+        ['approvalFilter','All approval states',u => u.approval_status || (u.is_approved === false ? 'pending' : 'unrecorded')],
+      ];
+      configs.forEach(([id, title, value]) => {
+        let sel = document.getElementById(id);
+        const previous = sel?.value || '';
+        if (!sel) { sel = document.createElement('select'); sel.id = id; sel.setAttribute('aria-label', title); sel.addEventListener('change', applyMemberFilters); controls.append(sel); }
+        sel.replaceChildren(new Option(title, ''));
+        [...new Set(usersCache.map(value).filter(Boolean).map(String))].sort().forEach(v => {
+          const vessel = vesselsCache.find(ship => String(ship.id) === v);
+          sel.add(new Option(id === 'vesselFilter' && vessel ? vessel.name : v, v));
+        });
+        sel.value = previous;
+      });
+      applyMemberFilters();
       const active = usersCache.filter(u => u.is_active !== false).length;
+      const recent = usersCache.filter(u => recentlyActive(u.last_active_at)).length;
       document.getElementById('allMembersFilter').textContent = 'All (' + usersCache.length + ')';
       document.getElementById('activeMembersFilter').textContent = 'Active (' + active + ')';
       document.getElementById('inactiveMembersFilter').textContent = 'Inactive (' + (usersCache.length - active) + ')';
+      document.getElementById('recentMembersFilter').textContent = 'Seen in 15m (' + recent + ')';
     }
 
     async function loadVesselsForUsers() {
       try {
-        const res = await window.VesselSurveyAuth.request('/api/v1/vessels?per_page=100');
+        const res = await window.VesselSurveyAuth.requestAll('/api/v1/vessels');
         vesselsCache = res.data || [];
-      } catch (_) {}
+        window.VesselSurveyAuth.clearNotice('userVesselNotice');
+        return true;
+      } catch (error) {
+        if (error instanceof TypeError) window.VesselSurveyAuth.setConnectionStatus('Connection unavailable', 'offline');
+        window.VesselSurveyAuth.showNotice('userVesselNotice', 'Vessel options could not be loaded. You can still save accounts without assigning a vessel.');
+        console.error('Could not load vessels for user assignments.', error);
+        return false;
+      }
     }
 
     function populateVesselOptions() {
       const select = document.getElementById('vesselInput');
-      select.innerHTML = '<option value="">Unassigned</option>' + vesselsCache.map(v => '<option value="' + escapeHtml(v.id) + '">' + escapeHtml(v.name) + '</option>').join('');
+      select.replaceChildren();
+      const unassigned = document.createElement('option');
+      unassigned.value = '';
+      unassigned.textContent = 'Unassigned';
+      select.appendChild(unassigned);
+      vesselsCache.forEach(function (vessel) {
+        const option = document.createElement('option');
+        option.value = String(vessel.id);
+        option.textContent = vessel.name || 'Unnamed vessel';
+        select.appendChild(option);
+      });
     }
 
-    window.addEventListener('vessel-admin-ready', function () { loadVesselsForUsers(); loadUsers(); });
-    window.addEventListener('vessel-admin-refresh', function () { loadVesselsForUsers(); loadUsers(); });
+    document.getElementById('surveyorsBody').addEventListener('click', function (event) {
+      const button = event.target.closest('button[data-user-action]');
+      if (!button) return;
+      const user = usersCache.find(function (item) { return String(item.id) === button.dataset.userId; });
+      if (!user) return;
+      if (button.dataset.userAction === 'edit') editSurveyor(user.id);
+      if (button.dataset.userAction === 'delete') deleteSurveyor(user.id, user.name || '');
+    });
+
+    window.addEventListener('vessel-admin-ready', function () {
+      loadVesselsForUsers();
+      loadUsers();
+    });
+    window.addEventListener('vessel-admin-refresh', function (event) {
+      const refresh = Promise.all([loadVesselsForUsers(), loadUsers()]).then(function (results) {
+        return results.every(Boolean);
+      });
+      if (event.detail && typeof event.detail.waitUntil === 'function') {
+        event.detail.waitUntil(refresh);
+      }
+    });
   </script>
 </body>
 </html>

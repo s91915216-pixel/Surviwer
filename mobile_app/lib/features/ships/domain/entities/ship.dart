@@ -12,12 +12,12 @@ class Ship {
     this.breadth = '—',
     this.depth = '—',
     this.deadweight = '—',
-    this.lbpM = 222.0,
-    this.lbmM = 220.0,
-    this.lightshipMt = 7100.0,
-    this.forwardMarkDistanceM = 0.0,
-    this.midMarkDistanceM = 0.0,
-    this.aftMarkDistanceM = 0.0,
+    this.lbpM = double.nan,
+    this.lbmM = double.nan,
+    this.lightshipMt = double.nan,
+    this.forwardMarkDistanceM = double.nan,
+    this.midMarkDistanceM = double.nan,
+    this.aftMarkDistanceM = double.nan,
   });
 
   factory Ship.fromJson(Map<String, dynamic> json) {
@@ -27,9 +27,9 @@ class Ship {
       return double.tryParse(val.toString()) ?? fallback;
     }
 
-    final lbp = parseNum(json['lbp_m'], 222.0);
-    final lbm = parseNum(json['lbm_m'], lbp);
-    final lightship = parseNum(json['lightship_mt'], 7100.0);
+    final lbp = parseNum(json['lbp_m'], double.nan);
+    final lbm = parseNum(json['lbm_m'], double.nan);
+    final lightship = parseNum(json['lightship_mt'], double.nan);
     final lengthVal = json['length_m'];
     final breadthVal = json['breadth_m'];
     final maxDraftVal = json['max_draft_m'];
@@ -47,11 +47,14 @@ class Ship {
       depth: maxDraftVal != null ? '$maxDraftVal m' : '—',
       deadweight: lightship > 0 ? '${lightship.toStringAsFixed(0)} MT' : '—',
       lbpM: lbp,
-      lbmM: lbm > 0 ? lbm : lbp,
+      lbmM: lbm,
       lightshipMt: lightship,
-      forwardMarkDistanceM: parseNum(json['forward_mark_distance_m'], 0.0),
-      midMarkDistanceM: parseNum(json['mid_mark_distance_m'], 0.0),
-      aftMarkDistanceM: parseNum(json['aft_mark_distance_m'], 0.0),
+      forwardMarkDistanceM: parseNum(
+        json['forward_mark_distance_m'],
+        double.nan,
+      ),
+      midMarkDistanceM: parseNum(json['mid_mark_distance_m'], double.nan),
+      aftMarkDistanceM: parseNum(json['aft_mark_distance_m'], double.nan),
     );
   }
 
@@ -60,6 +63,14 @@ class Ship {
     imo: '9823456',
     alignment: Alignment.topCenter,
   );
+
+  bool get hasValidParticulars =>
+      [lbpM, lbmM, lightshipMt].every((v) => v.isFinite && v > 0) &&
+      [
+        forwardMarkDistanceM,
+        midMarkDistanceM,
+        aftMarkDistanceM,
+      ].every((v) => v.isFinite);
 
   final String id;
   final String name;

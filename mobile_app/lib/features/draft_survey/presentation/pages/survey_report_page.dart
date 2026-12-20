@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import '../../../../core/network/api_client.dart';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -44,7 +47,7 @@ class SurveyReportPage extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Share PDF report',
-            onPressed: () => _sharePdf(context, survey),
+            onPressed: () => _sharePdf(context, ref, survey),
             icon: const Icon(Icons.share_outlined),
           ),
         ],
@@ -268,7 +271,39 @@ class SurveyReportPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _sharePdf(BuildContext context, ActiveSurveyState survey) async {
+  Future<void> _sharePdf(
+    BuildContext context,
+    WidgetRef ref,
+    ActiveSurveyState survey,
+  ) async {
+    if (survey.validationError != null)
+      throw StateError(survey.validationError!);
+    if (survey.isSyncedToServer) {
+      try {
+        final bytes = await ref
+            .read(apiClientProvider)
+            .getBytes(
+              '/api/v1/surveys/${Uri.encodeComponent(survey.surveyId)}/report.pdf',
+            );
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [
+              XFile.fromData(
+                Uint8List.fromList(bytes),
+                mimeType: 'application/pdf',
+                name: 'survey-${survey.surveyId}.pdf',
+              ),
+            ],
+          ),
+        );
+      } catch (error) {
+        if (context.mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Server report unavailable. Retry: $error')),
+          );
+      }
+      return;
+    }
     final calc = survey.calculation;
     final document = pw.Document();
     const navy = PdfColor.fromInt(0xFF0F2747);
@@ -318,6 +353,14 @@ class SurveyReportPage extends ConsumerWidget {
     String optional(double? number, {String suffix = ''}) =>
         number == null ? 'Not entered' : '${value(number)}$suffix';
 
+    final evidencePhotos = <String, pw.MemoryImage>{};
+    for (final entry in survey.readings.entries) {
+      final imagePath = entry.value.imagePath;
+      if (imagePath != null && await File(imagePath).exists())
+        evidencePhotos[entry.key] = pw.MemoryImage(
+          await File(imagePath).readAsBytes(),
+        );
+    }
     document.addPage(
       pw.MultiPage(
         pageTheme: pw.PageTheme(
@@ -380,7 +423,20 @@ class SurveyReportPage extends ConsumerWidget {
             ['Survey type', survey.surveyType],
             ['Alongside side', survey.alongsideSide],
             ['Density', '${survey.density.toStringAsFixed(4)} t/m3'],
-            ['Status', 'Verified by surveyor'],
+            [
+              'Status',
+              survey.isSyncedToServer
+                  ? 'Server synchronized; approval not asserted'
+                  : 'Local draft / pending synchronization',
+            ],
+            ['Generated at (UTC)', DateTime.now().toUtc().toIso8601String()],
+            ['LBP / LBM', '${survey.ship.lbpM} / ${survey.ship.lbmM} m'],
+            ['Lightship', '${survey.ship.lightshipMt} MT'],
+            [
+              'Mark distances F/M/A',
+              '${survey.ship.forwardMarkDistanceM} / ${survey.ship.midMarkDistanceM} / ${survey.ship.aftMarkDistanceM} m',
+            ],
+            ['Hydrostatic points used', '${survey.hydrostaticTable.length}'],
           ]),
           sectionTitle('Verified draft readings'),
           pw.TableHelper.fromTextArray(
@@ -401,32 +457,32 @@ class SurveyReportPage extends ConsumerWidget {
               [
                 'FP',
                 value(survey.fp),
-                survey.readings.containsKey('FP') ? 'Verified' : 'Auto-derived',
+                survey.readings.containsKey('FP') ? 'Verified' : 'Missing',
               ],
               [
                 'FS',
                 value(survey.fs),
-                survey.readings.containsKey('FS') ? 'Verified' : 'Auto-derived',
+                survey.readings.containsKey('FS') ? 'Verified' : 'Missing',
               ],
               [
                 'MP',
                 value(survey.mp),
-                survey.readings.containsKey('MP') ? 'Verified' : 'Auto-derived',
+                survey.readings.containsKey('MP') ? 'Verified' : 'Missing',
               ],
               [
                 'MS',
                 value(survey.ms),
-                survey.readings.containsKey('MS') ? 'Verified' : 'Auto-derived',
+                survey.readings.containsKey('MS') ? 'Verified' : 'Missing',
               ],
               [
                 'AP',
                 value(survey.ap),
-                survey.readings.containsKey('AP') ? 'Verified' : 'Auto-derived',
+                survey.readings.containsKey('AP') ? 'Verified' : 'Missing',
               ],
               [
                 'AS',
                 value(survey.asDraft),
-                survey.readings.containsKey('AS') ? 'Verified' : 'Auto-derived',
+                survey.readings.containsKey('AS') ? 'Verified' : 'Missing',
               ],
             ],
           ),
@@ -464,8 +520,14 @@ class SurveyReportPage extends ConsumerWidget {
               optional(survey.shoreScaleCargoMt, suffix: ' MT'),
             ],
             [
-              'Short/Excess (Target - B/L)',
+              'Short/Excess (Draft survey - B/L)',
               shortExcess == null ? 'Not entered' : '${value(shortExcess)} MT',
+            ],
+          ]),
+          keyValueTable([
+            [
+              'Shore discrepancy (Shore - Draft)',
+              optional(survey.shoreDiscrepancyMt, suffix: ' MT'),
             ],
           ]),
           sectionTitle('Evidence and QA'),
@@ -484,6 +546,27 @@ class SurveyReportPage extends ConsumerWidget {
               '${survey.readings.values.where((reading) => reading.isManualOverride).length}',
             ],
           ]),
+          ...survey.readings.entries.map(
+            (entry) => pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  '${entry.key}: ${entry.value.reading.toStringAsFixed(3)} m | ${entry.value.capturedAt.toUtc().toIso8601String()} | ${entry.value.isManualOverride ? 'Surveyor corrected' : 'Surveyor accepted'}',
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
+                pw.Text(
+                  'OCR confidence: ${entry.value.confidence > 0 ? '${entry.value.confidence}%' : 'uncalibrated'}; Raw OCR: ${entry.value.rawOcrText ?? 'not recorded'}',
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
+                if (evidencePhotos.containsKey(entry.key))
+                  pw.Image(
+                    evidencePhotos[entry.key]!,
+                    height: 130,
+                    fit: pw.BoxFit.contain,
+                  ),
+              ],
+            ),
+          ),
           if (survey.remarks.trim().isNotEmpty) ...[
             sectionTitle('Remarks'),
             pw.Container(

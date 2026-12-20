@@ -17,37 +17,37 @@ class DraftReadingsSummaryPage extends ConsumerWidget {
       (
         code: 'FP',
         label: 'Forward - Port (FP)',
-        val: survey.fp,
+        val: survey.readingOrNull('FP'),
         rec: survey.readings['FP'],
       ),
       (
         code: 'FS',
         label: 'Forward - Starboard (FS)',
-        val: survey.fs,
+        val: survey.readingOrNull('FS'),
         rec: survey.readings['FS'],
       ),
       (
         code: 'AP',
         label: 'Aft - Port (AP)',
-        val: survey.ap,
+        val: survey.readingOrNull('AP'),
         rec: survey.readings['AP'],
       ),
       (
         code: 'AS',
         label: 'Aft - Starboard (AS)',
-        val: survey.asDraft,
+        val: survey.readingOrNull('AS'),
         rec: survey.readings['AS'],
       ),
       (
         code: 'MP',
-        label: 'Mid - Port (MP • Auto)',
-        val: survey.mp,
+        label: 'Mid - Port (MP)',
+        val: survey.readingOrNull('MP'),
         rec: survey.readings['MP'],
       ),
       (
         code: 'MS',
-        label: 'Mid - Starboard (MS • Auto)',
-        val: survey.ms,
+        label: 'Mid - Starboard (MS)',
+        val: survey.readingOrNull('MS'),
         rec: survey.readings['MS'],
       ),
     ];
@@ -89,10 +89,12 @@ class DraftReadingsSummaryPage extends ConsumerWidget {
                 ...items.map((item) {
                   final rec = item.rec;
                   final statusText = rec == null
-                      ? 'Auto / Default'
+                      ? 'Missing'
                       : (rec.isManualOverride
                             ? 'Verified (Edited)'
-                            : 'OCR (${rec.confidence}%)');
+                            : (rec.confidence == 0
+                                  ? 'Verified • OCR confidence uncalibrated'
+                                  : 'Verified • OCR (${rec.confidence}%)'));
                   return Container(
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.symmetric(
@@ -133,7 +135,9 @@ class DraftReadingsSummaryPage extends ConsumerWidget {
                           ),
                         ),
                         Text(
-                          '${item.val.toStringAsFixed(2)} m',
+                          item.val == null
+                              ? '—'
+                              : '${item.val!.toStringAsFixed(2)} m',
                           style: const TextStyle(
                             color: AppColors.textPrimary,
                             fontSize: 18,
@@ -144,14 +148,21 @@ class DraftReadingsSummaryPage extends ConsumerWidget {
                     ),
                   );
                 }),
+                if (survey.validationError != null)
+                  Text(
+                    survey.validationError!,
+                    style: const TextStyle(color: Colors.red),
+                  ),
                 const SizedBox(height: 14),
                 SizedBox(
                   height: 52,
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: () {
-                      context.pushNamed(RouteNames.calculatedDrafts);
-                    },
+                    onPressed: survey.validationError != null
+                        ? null
+                        : () {
+                            context.pushNamed(RouteNames.calculatedDrafts);
+                          },
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.referenceActionBlue,
                       foregroundColor: Colors.white,

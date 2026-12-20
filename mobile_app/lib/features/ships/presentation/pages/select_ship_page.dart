@@ -10,7 +10,7 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/local_database/app_database.dart'
-    show ShipsCompanion;
+    show ShipsCompanion, ShipParticularsCompanion;
 import '../../../../core/storage/local_database/database_provider.dart';
 import '../../domain/entities/ship.dart';
 
@@ -54,6 +54,16 @@ class _SelectShipPageState extends ConsumerState<SelectShipPage> {
         final id = (item['id'] ?? '').toString();
         if (id.isEmpty) continue;
         await db
+            .into(db.shipParticulars)
+            .insertOnConflictUpdate(
+              ShipParticularsCompanion.insert(
+                id: 'vessel-profile:$id',
+                shipId: id,
+                payloadJson: jsonEncode(item),
+                updatedAt: DateTime.now().toUtc(),
+              ),
+            );
+        await db
             .into(db.ships)
             .insertOnConflictUpdate(
               ShipsCompanion.insert(
@@ -75,16 +85,19 @@ class _SelectShipPageState extends ConsumerState<SelectShipPage> {
       try {
         final db = ref.read(appDatabaseProvider);
         final cached = await db.select(db.ships).get();
-        final loaded = cached
-            .map(
-              (row) => Ship(
-                id: row.id,
-                name: row.name,
-                imo: row.imoNumber ?? '—',
-                alignment: Alignment.topCenter,
+        final loaded = <Ship>[];
+        for (final row in cached) {
+          final profile =
+              await (db.select(db.shipParticulars)
+                    ..where((t) => t.id.equals('vessel-profile:${row.id}')))
+                  .getSingleOrNull();
+          if (profile != null)
+            loaded.add(
+              Ship.fromJson(
+                jsonDecode(profile.payloadJson) as Map<String, dynamic>,
               ),
-            )
-            .toList();
+            );
+        }
         if (mounted) {
           setState(() {
             _ships = loaded;

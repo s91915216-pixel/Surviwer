@@ -3,6 +3,12 @@
   const apiKey = 'vessel_draft_api_base_url';
   const defaultApiBase = 'https://surviwer-production.up.railway.app';
 
+  function setApiBase(value) {
+    const base = window.VesselAdminUtils.apiOrigin(value);
+    window.localStorage.setItem(apiKey, base);
+    return base;
+  }
+
   function apiBase() {
     return (window.localStorage.getItem(apiKey) || defaultApiBase).replace(/\/$/, '');
   }
@@ -63,6 +69,8 @@
       const message = body && body.message ? body.message : 'The server request failed.';
       const error = new Error(message);
       error.status = response.status;
+      error.errors = body && body.errors;
+      if ((response.status === 401 || response.status === 403) && !onLoginPage()) logout();
       throw error;
     }
     return body;
@@ -91,8 +99,7 @@
   }
 
   async function adminLogin(identifier, password, serverUrl) {
-    const base = (serverUrl || apiBase()).replace(/\/$/, '');
-    window.localStorage.setItem(apiKey, base);
+    const base = setApiBase(serverUrl || apiBase());
     const response = await fetch(base + '/api/v1/admin/login', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -108,13 +115,21 @@
   }
 
   function logout() {
-    request('/api/v1/auth/logout', { method: 'POST' }).catch(function (error) {
-      console.error('Server logout failed; clearing the local session anyway.', error);
-    }).finally(function () {
-      window.sessionStorage.removeItem(tokenKey);
-      window.sessionStorage.removeItem('vessel_draft_admin_user');
-      window.location.href = 'login.html';
-    });
+    const accessToken = token();
+    const base = apiBase();
+    window.sessionStorage.removeItem(tokenKey);
+    window.sessionStorage.removeItem('vessel_draft_admin_user');
+    window.sessionStorage.removeItem('vessel_draft_last_activity');
+    document.documentElement.style.visibility = 'hidden';
+    if (accessToken) {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 2500);
+      fetch(base + '/api/v1/auth/logout', {
+        method: 'POST', keepalive: true, signal: controller.signal,
+        headers: { Accept: 'application/json', Authorization: 'Bearer ' + accessToken },
+      }).catch(() => {});
+    }
+    window.location.replace('login.html');
   }
 
   function onLoginPage() {
@@ -176,6 +191,21 @@
     }
   }
 
-  window.VesselSurveyAuth = { apiBase, adminLogin, clearNotice, logout, request, requestAll, setConnectionStatus, showNotice, token };
-  document.addEventListener('DOMContentLoaded', requireAdmin);
+  window.VesselSurveyAuth = { apiBase, setApiBase, adminLogin, clearNotice, logout, request, requestAll, setConnectionStatus, showNotice, token };
+  document.addEventListener('DOMContentLoaded', function () {
+    requireAdmin();
+    if (onLoginPage()) return;
+    const timeout = Math.max(2, Number(window.VESSEL_ADMIN_IDLE_MINUTES) || 30) * 60000;
+    const activityKey = 'vessel_draft_last_activity';
+    if (!sessionStorage.getItem(activityKey)) sessionStorage.setItem(activityKey, String(Date.now()));
+    ['pointerdown','keydown','scroll'].forEach(event => document.addEventListener(event, () => {
+      sessionStorage.setItem(activityKey, String(Date.now())); clearNotice('sessionWarning');
+    }, {passive: true}));
+    setInterval(() => {
+      if (!token()) return;
+      const elapsed = Date.now() - Number(sessionStorage.getItem(activityKey));
+      if (elapsed >= timeout) logout();
+      else if (elapsed >= timeout - 60000) showNotice('sessionWarning', 'Session expires in less than one minute due to inactivity. Use the page to stay signed in.');
+    }, 10000);
+  });
 }());

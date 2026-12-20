@@ -58,13 +58,19 @@ class VesselController extends Controller
 
     public function destroy(Vessel $vessel): JsonResponse
     {
-        if ($vessel->surveys()->exists()) {
+        if ($vessel->surveys()->withTrashed()->exists()) {
             return response()->json([
                 'message' => 'Cannot delete a vessel that has recorded surveys.',
             ], 409);
         }
 
-        $vessel->delete();
+        if (\App\Models\User::where('default_vessel_id', $vessel->id)->exists()) {
+            return response()->json(['message' => 'Reassign accounts using this vessel before deleting it.'], 409);
+        }
+        DB::transaction(function () use ($vessel): void {
+            \App\Services\AdminAudit::deletion('vessel', (string) $vessel->id);
+            $vessel->delete();
+        });
 
         return response()->json(['deleted' => true]);
     }
@@ -73,13 +79,13 @@ class VesselController extends Controller
     {
         $data = $request->validate([
             'points' => ['required', 'array', 'min:2', 'max:5000'],
-            'points.*.draft_m' => ['required', 'numeric', 'between:0,35'],
+            'points.*.draft_m' => ['required', 'numeric', 'gt:0', 'max:35'],
             'points.*.volume_m3' => ['nullable', 'numeric', 'min:0'],
             'points.*.displacement_mt' => ['required', 'numeric', 'min:0'],
-            'points.*.tpc_mt_per_cm' => ['required', 'numeric', 'min:0'],
+            'points.*.tpc_mt_per_cm' => ['required', 'numeric', 'gt:0'],
             'points.*.lcb_m' => ['nullable', 'numeric'],
             'points.*.lcf_m' => ['required', 'numeric'],
-            'points.*.mtc_mt_m' => ['required', 'numeric', 'min:0'],
+            'points.*.mtc_mt_m' => ['required', 'numeric', 'gt:0'],
             'points.*.tkm_m' => ['nullable', 'numeric', 'min:0'],
             'points.*.vcb_m' => ['nullable', 'numeric', 'min:0'],
             'points.*.lkm_m' => ['nullable', 'numeric', 'min:0'],
@@ -103,6 +109,12 @@ class VesselController extends Controller
             }
         }
 
+        $points = collect($data['points'])->sortBy('draft_m')->values();
+        foreach ($points as $index => $point) {
+            if ($index > 0 && (float) $point['displacement_mt'] < (float) $points[$index - 1]['displacement_mt']) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['points' => ['Displacement must not decrease as draft increases.']]);
+            }
+        }
         DB::transaction(function () use ($vessel, $data): void {
             $vessel->hydrostaticPoints()->delete();
             $timestamp = now();

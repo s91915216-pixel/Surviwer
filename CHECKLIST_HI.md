@@ -1,0 +1,58 @@
+# सुधारों की जाँच कैसे करें
+
+## पहले यह करें
+
+1. नई Android APK इंस्टॉल करें। पुराने app का pending काम हो तो पहले sync करें; उसे बिना sync किए uninstall न करें।
+2. Admin का सही नया पेज खोलें: `https://surviwer-production.up.railway.app/admin/login.html`। नए backend/admin deployment के बाद browser में Ctrl+Shift+R करें। Firebase वाले अलग admin पेज पर नई files publish होने तक पुराना UI दिख सकता है।
+3. दिए गए test account से mobile में login करें। यह **सामान्य user** है। Web admin की जाँच अपने administrator account से करें; सामान्य user को admin में प्रवेश न मिलना सही परिणाम है।
+4. जाँच के लिए नया test survey बनाएँ। वास्तविक approved survey या दूसरे user का data बदलकर परीक्षण न करें।
+
+## Mobile app
+
+| क्या करना है | सही परिणाम |
+|---|---|
+| गलत password डालें, फिर सही password से login करें | गलत password पर स्पष्ट message; सही login पर app खुले। |
+| सामान्य user से admin screen/deep link खोलें | Admin access न मिले। |
+| Vessel चुनें और उसकी particulars/hydrostatic table देखें | उसी vessel का नाम/IMO और असली table दिखे। Data न होने पर calculation बंद रहे। |
+| एक station की reading छोड़कर Calculate/Submit/PDF दबाएँ | Missing दिखे; अनुमानित reading अपने आप न भरे और आगे न बढ़े। |
+| FP, FS, MP, MS, AP, AS की छह वास्तविक readings दर्ज/verify करें | सभी values ठीक उसी station पर रहें; zero को Missing न माना जाए। |
+| धुँधली/अँधेरी फोटो या एक साथ कई numbers वाली फोटो लें | संदिग्ध suggestion अपने आप accepted न हो; manual verification माँगे। |
+| Suggested reading बदलें | Correction का वास्तविक कारण माँगे और audit में वही कारण दिखे। |
+| Camera खोलकर app background में भेजें, वापस आएँ; permission मना करके फिर अनुमति दें | App crash/freeze न हो; camera दोबारा खुले या स्पष्ट retry मिले। इसे असली phone पर जाँचें। |
+| Internet बंद करके survey save करें; app बंद करके फिर खोलें | Saved readings और evidence रहें; pending status स्पष्ट दिखे। |
+| Internet चालू करें; sync screen देखें | JSON, photo और video upload पूरे होने पर ही complete दिखे। Failure पर error/retry दिखे; data गायब न हो। |
+| Sync के बाद server/admin पर वही survey खोलें | छह readings, correction reason, timestamps, photo/video और survey ID मिलें। |
+| History में तेज़ typing, date/status filter और अगला page देखें | पुराने search का result नए search पर न चढ़े; filters सही काम करें। |
+| Report खोलें और PDF share करें | सही vessel/readings/units/evidence आएँ; synced report server वाले report से मेल खाए। Phone का share menu खुले। |
+| Pending काम रहते Logout दबाएँ | Local data हटने की स्पष्ट confirmation आए। पहले Cancel करके काम सुरक्षित रहने की जाँच करें। |
+| Privacy page खोलें | Camera, evidence storage, sharing और deletion की जानकारी पढ़ सकें। |
+
+## Web admin — administrator login आवश्यक
+
+| क्या करना है | सही परिणाम |
+|---|---|
+| Login, refresh और logout करके वापस login करें | Browser में CORS/network-origin error न आए; logout के बाद protected page न खुले। |
+| API server setting बदलकर save करें और page फिर खोलें | Saved setting रहे; गलत URL स्वीकार न हो। जाँच के बाद production API वापस चुनें। |
+| Fleet में search और status filter साथ लगाएँ | दोनों filters साथ लागू हों; matching count और empty message सही आएँ। |
+| Users & Surveyors में role/approval/vessel/base-port filters जाँचें | वही matching accounts दिखें; pending surveyor को approval दिए बिना protected access न मिले। |
+| किसी test vessel की hydrostatic table खोलें/अपलोड करें | Draft के अनुसार sorted सभी rows दिखें; duplicate/invalid drafts पर error मिले। |
+| Financial edit में negative/खाली/zero values आजमाएँ | Negative value पर field error मिले; Missing और zero अलग रहें। |
+| Survey की photo/video खोलें; गलत/missing media वाला test record देखें | सही server की media खुले; unavailable media पर स्पष्ट message आए। |
+| Reading correct करें, फिर report/approval देखें | पुराना calculation invalidate हो; वास्तविक density/deductables के साथ recalculation के बाद ही approval मिले। |
+| Test survey approve करके PDF दोबारा खोलें | Approved snapshot स्थिर रहे; सीधे approved reading/financial data बदलना blocked हो। |
+| CSV export करें | Values सही columns में हों; `=`, `+`, `-`, `@` से शुरू text spreadsheet formula न बने। |
+| अपने admin account को delete/deactivate/demote करने या linked vessel/user को delete करने की कोशिश करें | कार्रवाई रोकी जाए और स्पष्ट कारण दिखे। सफल delete केवल disposable unlinked test record पर करें। |
+| Dialog खोलकर Cancel/Escape करें; Tab से controls चलाएँ | बिना बदलाव dialog बंद हो; keyboard focus और field errors साफ दिखें। |
+| Desktop, tablet और phone width पर pages खोलें | मुख्य page बाहर न निकले; चौड़ी tables अपने container में scroll हों। |
+
+## PDF और quantity मिलान
+
+- Mobile और admin पर एक ही synced survey का server PDF खोलें। Vessel/IMO, छह readings, calculation, evidence, review और units का मिलान करें।
+- B/L excess (+)/short (−) = **Draft cargo − B/L cargo**। Shore discrepancy = **Shore cargo − Draft cargo**। अपनी वास्तविक quantities से signs जाँचें।
+- Final report design, business thresholds, store signing और camera/OCR field accuracy के लिए client/device acceptance अभी भी अलग जाँच है।
+
+## समस्या मिले तो यह लिखें
+
+Screen का नाम, survey ID, किए गए steps, expected result, actual result और screenshot लिखें। Password, OTP या bearer token screenshot में शामिल न करें।
+
+दिया गया test email reserved `example.com` domain पर है: password login की जाँच करें। Email OTP/password-reset delivery के लिए अपना वास्तविक registered mailbox उपयोग करें।

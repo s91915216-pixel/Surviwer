@@ -1,18 +1,6 @@
 {
-  "flutter": {
-    "platforms": {
-      "dart": {
-        "lib/app/config/firebase_options.dart": {
-          "projectId": "draft-reading",
-          "configurations": {
-            "web": "1:649306832852:web:97b3c776c3a823bd32a041"
-          }
-        }
-      }
-    }
-  },
   "hosting": {
-    "public": "web_admin",
+    "public": "../web_admin",
     "ignore": [
       "firebase.json",
       "**/.*",
