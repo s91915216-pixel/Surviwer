@@ -1,0 +1,13 @@
+{
+  "ExpandedNodes": [
+    "",
+    "\\mobile_app",
+    "\\mobile_app\\lib",
+    "\\mobile_app\\lib\\features",
+    "\\mobile_app\\lib\\features\\admin",
+    "\\mobile_app\\lib\\features\\admin\\presentation",
+    "\\mobile_app\\lib\\features\\admin\\presentation\\pages"
+  ],
+  "SelectedNode": "\\mobile_app\\lib\\features\\admin\\presentation\\pages\\admin_dashboard_page.dart",
+  "PreviewInSolutionExplorer": false
+}

@@ -16,7 +16,7 @@
   <main class="login-shell">
     <section class="login-card" aria-labelledby="login-title">
       <img class="brand-mark" src="Assets/Logo.png" alt="Codealytix logo">
-      <p class="eyebrow">VESSEL DRAFT SURVEY</p>
+      <p class="eyebrow">VESSEL DRAFT</p>
       <h1 id="login-title">Administrator sign in</h1>
       <p class="intro">Access completed surveys, draft evidence and review controls.</p>
       <form id="loginForm">
@@ -28,7 +28,8 @@
         <details class="connection-settings">
           <summary>Server connection</summary>
           <label for="serverUrl">API base URL</label>
-          <input id="serverUrl" name="serverUrl" type="url" value="https://surviwer-production.up.railway.app" inputmode="url">
+          <input id="serverUrl" name="serverUrl" type="url" value="https://surviwer-production.up.railway.app"
+            inputmode="url">
         </details>
         <p id="loginError" class="login-error" role="alert" hidden></p>
         <p id="loginNotice" class="login-notice" role="status" hidden></p>
@@ -46,9 +47,11 @@
         <input id="resetIdentifier" name="resetIdentifier" autocomplete="username" required>
         <div id="resetVerification" hidden>
           <label for="resetCode">6-digit verification code</label>
-          <input id="resetCode" name="resetCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" disabled required>
+          <input id="resetCode" name="resetCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+            autocomplete="one-time-code" disabled required>
           <label for="newPassword">New password</label>
-          <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="8" disabled required>
+          <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="8" disabled
+            required>
         </div>
         <p id="resetMessage" class="reset-message" role="status" aria-live="polite" hidden></p>
         <div class="reset-actions">
